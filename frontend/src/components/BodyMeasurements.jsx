@@ -1,11 +1,13 @@
 import { useState } from "react";
-import { Plus } from "lucide-react";
+import { ChartLine, Plus } from "lucide-react";
+import MeasurementDashboard from "./bodyMeasurements/MeasurementDashboard";
 import MeasurementForm from "./bodyMeasurements/MeasurementForm";
 import MeasurementJournal from "./bodyMeasurements/MeasurementJournal";
 import useBodyMeasurements from "./bodyMeasurements/useBodyMeasurements";
 
 export default function BodyMeasurements({ account, request }) {
   const [editor, setEditor] = useState(null);
+  const [dashboardOpen, setDashboardOpen] = useState(false);
   const { form, setForm, entries, loading, busy, error, notice, change, save, remove, reset } =
     useBodyMeasurements({ account, request });
 
@@ -25,10 +27,17 @@ export default function BodyMeasurements({ account, request }) {
       <header className="flex flex-wrap items-center justify-between gap-2">
         <h1 className="text-2xl font-bold">Замеры тела</h1>
         {account && !editor && (
-          <button type="button" disabled={loading || busy} onClick={() => openEditor()}
-            className="inline-flex min-h-11 items-center gap-1.5 rounded-xl bg-[#ffc988] px-3 text-sm font-semibold text-[#261a10] hover:bg-[#ffd8aa] disabled:opacity-50">
-            <Plus size={16} aria-hidden="true" /> Добавить
-          </button>
+          <div className="flex flex-wrap gap-2">
+            <button type="button" aria-expanded={dashboardOpen} aria-controls={dashboardOpen ? "measurement-dashboard" : undefined}
+              onClick={() => setDashboardOpen((open) => !open)}
+              className="inline-flex min-h-11 items-center gap-1.5 rounded-xl border border-[#344852] px-3 text-sm font-semibold text-[#ffc988] hover:bg-slate-700">
+              <ChartLine size={16} aria-hidden="true" /> Дашборд замеров
+            </button>
+            <button type="button" disabled={loading || busy} onClick={() => openEditor()}
+              className="inline-flex min-h-11 items-center gap-1.5 rounded-xl bg-[#ffc988] px-3 text-sm font-semibold text-[#261a10] hover:bg-[#ffd8aa] disabled:opacity-50">
+              <Plus size={16} aria-hidden="true" /> Добавить
+            </button>
+          </div>
         )}
       </header>
       {!account && <p className="text-slate-300">Войди в аккаунт, чтобы вести личный журнал замеров.</p>}
@@ -38,7 +47,10 @@ export default function BodyMeasurements({ account, request }) {
         <MeasurementForm form={form} disabled={busy} change={change} save={saveAndClose}
           editing={editor === "edit"} cancel={() => setEditor(null)} />
       ) : (
-        <MeasurementJournal entries={entries} loading={loading} error={error} busy={busy} edit={openEditor} remove={remove} />
+        <>
+          {dashboardOpen && <MeasurementDashboard key={account.id} entries={entries} loading={loading} error={error} />}
+          <MeasurementJournal entries={entries} loading={loading} error={error} busy={busy} edit={openEditor} remove={remove} />
+        </>
       ))}
     </main>
   );
