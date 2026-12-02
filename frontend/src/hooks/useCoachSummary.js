@@ -45,6 +45,9 @@ export default function useCoachSummary(key, period, active) {
   const entry = entries[key];
   return {
     summary: entry?.result?.answer || "",
+    summaryModel: entry?.result?.model,
+    summaryModelPreset: entry?.result?.model_preset,
+    summaryStale: Boolean(entry?.result?.stale),
     loadingSummary: Boolean(entry?.loading),
     summaryError: entry?.error || "",
     refreshSummary,

@@ -56,7 +56,7 @@ function useRunningCoach({
   );
   const cacheKey = `${focusDate}:${period}:${requestPeriod.start_date}:${requestPeriod.end_date}:${syncedAt || "unsynced"}:${trainingWeekId || "no-week"}`;
 
-  const { summary, loadingSummary, summaryError, refreshSummary } = useCoachSummary(
+  const { summary, summaryModel, summaryModelPreset, summaryStale, loadingSummary, summaryError, refreshSummary } = useCoachSummary(
     cacheKey, requestPeriod, active && status?.configured
   );
 
@@ -142,6 +142,9 @@ function useRunningCoach({
     model: status?.model || "",
     provider: status?.provider || "",
     summary,
+    summaryModel,
+    summaryModelPreset,
+    summaryStale,
     messages: pendingQuestion?.day === focusDate ? [...messages, pendingQuestion.message] : messages,
     hasHistory: todayChat?.hasHistory,
     loadingSummary,

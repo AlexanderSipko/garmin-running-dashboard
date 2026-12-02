@@ -68,6 +68,11 @@ function Consultation({ active, focusDay, label, period, periodStart, periodEnd,
       <CoachDisclosure storageKey={`coach-section:${viewScope}:summary`}
         title={<span className="flex items-center gap-2"><Sparkles size={15} aria-hidden="true" /> Сводка и рекомендации</span>}>
         <p className="mt-1 text-xs text-slate-400">Сегодня · период: {label}</p>
+        {coach.summaryModel && <p className="mt-1 text-xs text-slate-400">
+          Модель: {coach.summaryModel}
+          {coach.summaryModelPreset === "openai-light" ? " · Light" : coach.summaryModelPreset === "openai" ? " · Medium" : ""}
+        </p>}
+        {coach.summaryStale && <p className="mt-1 text-xs text-amber-200">Данные изменились. Показана последняя сохранённая сводка.</p>}
         <p className="mt-2 whitespace-pre-wrap break-words text-sm leading-relaxed" aria-live="polite">
           {coach.summary || (coach.loadingSummary
             ? "Готовлю сводку…"

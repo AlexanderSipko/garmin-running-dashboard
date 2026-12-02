@@ -39,7 +39,6 @@ def refresh_strength_activity(store: dict, activity_id: int, fields: dict) -> di
     if any(activity.get(key) != value for key, value in updates.items()):
         activity.update(updates)
         store["review_revision"] = store.get("review_revision", 0) + 1
-        store.pop("coach_daily", None)
     return dict(activity)
 
 
@@ -49,4 +48,3 @@ def store_strength_note(store: dict, activity_id: int, note: StrengthNote) -> No
         return
     store.setdefault("strength_notes", {})[str(activity_id)] = entry
     store["review_revision"] = store.get("review_revision", 0) + 1
-    store.pop("coach_daily", None)

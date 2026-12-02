@@ -68,7 +68,6 @@ def merge_upcoming_calendar_sessions(store: dict[str, Any], today: date) -> None
         "revision": (active or {}).get("revision", 0) + 1,
     }
     store["calendar_plan_revision"] = store.get("calendar_plan_revision", 0) + 1
-    store.pop("coach_daily", None)
 
 
 def read_store() -> dict[str, Any]:
@@ -512,7 +511,6 @@ def approve_training_week(request: WeekApprovalRequest) -> dict[str, Any]:
             current["training_week_active"] = approved
         for session in approved["sessions"]:
             calendar_sessions.pop(session["date"], None)
-        current.pop("coach_daily", None)
 
     update_store(approve)
     return training_week_state(read_store(), day)
@@ -534,7 +532,6 @@ def edit_training_week(request: WeekEditRequest, edit: Callable[[dict, list[dict
                 store.pop("training_week_active", None)
             else:
                 store["training_week_active"] = updated
-            store.pop("coach_daily", None)
 
     update_store(save_edit)
     return training_week_state(read_store(), request.day)
@@ -586,7 +583,6 @@ def save_training_calendar_session(request: CalendarSessionRequest) -> dict[str,
             )
         except ValueError as error:
             raise HTTPException(409, str(error)) from None
-        store.pop("coach_daily", None)
         if not in_week:
             merge_upcoming_calendar_sessions(store, request.day)
         result["active"] = training_week_state(store, request.day)["active"]
@@ -616,17 +612,22 @@ def saved_daily_summary(day: date, start_date: date | None = None, end_date: dat
     store = read_store()
     key = daily_cache_key(day, start_date or day, end_date or day)
     saved = store.get("coach_daily", {}).get(key)
-    if not saved or saved.get("context_version") != COACH_CONTEXT_VERSION or saved.get("model") != coach.model:
+    if not saved:
         return None
-    cached_preset = saved.get("model_preset", "openai" if saved["model"] == "gpt-6.2-sol" else "gigachat")
-    if cached_preset != coach.preset or saved.get("revision") != coach_cache_revision(store):
-        return None
-    return {key: saved[key] for key in ("answer", "model", "usage")}
+    stale = (
+        saved.get("context_version") != COACH_CONTEXT_VERSION
+        or saved.get("model") != coach.model
+        or saved.get("model_preset") != coach.preset
+        or saved.get("revision") != coach_cache_revision(store)
+    )
+    return {**{key: saved.get(key) for key in ("answer", "model", "model_preset", "usage")}, "stale": stale}
 
 
 @app.post("/api/coach/summary")
 def coach_summary(request: CoachPeriodRequest) -> dict[str, Any]:
-    revision = coach_cache_revision(read_store()) if request.daily else None
+    started_at = datetime.now(timezone.utc).isoformat()
+    snapshot = read_store() if request.daily else None
+    revision = coach_cache_revision(snapshot) if snapshot is not None else None
     result = analyze_period(
         request.start_date,
         request.end_date,
@@ -634,16 +635,26 @@ def coach_summary(request: CoachPeriodRequest) -> dict[str, Any]:
         request.previous_end_date,
         daily=request.daily,
         focus_date=request.focus_date,
+        store=snapshot,
     )
-    if request.daily:
+    if snapshot is not None:
         key = daily_cache_key(request.focus_date or request.start_date, request.start_date, request.end_date)
 
         def save_summary(store: dict[str, Any]) -> None:
-            if coach_cache_revision(store) != revision:
+            if store.get("coach_history_revision", 0) != snapshot.get("coach_history_revision", 0):
+                return
+            current_memory = memory_state(store)
+            previous_memory = memory_state(snapshot)
+            if not current_memory["markdown"] and previous_memory["markdown"]:
                 return
             entries = store.get("coach_daily", {})
+            if entries.get(key, {}).get("started_at", "") > started_at:
+                return
+            result["stale"] = coach_cache_revision(store) != revision
             entries.pop(key, None)
-            entries[key] = {**result, "context_version": COACH_CONTEXT_VERSION, "revision": revision}
+            entries[key] = {
+                **result, "context_version": COACH_CONTEXT_VERSION, "revision": revision, "started_at": started_at,
+            }
             store["coach_daily"] = dict(list(entries.items())[-12:])
 
         update_store(save_summary)
@@ -754,7 +765,6 @@ def save_runner_milestones(request: RunnerMilestonesRequest) -> dict:
         result.update(markdown=request.markdown.strip(), revision=current["revision"] + 1, target=target,
                       updated_at=datetime.now(timezone.utc).isoformat())
         store["runner_milestones"] = result
-        store.pop("coach_daily", None)
 
     update_store(save)
     return result
@@ -781,7 +791,8 @@ def save_coach_memory(request: CoachMemoryRequest) -> dict:
             raise HTTPException(422, f"Сократи текст до {limit_chars} символов или увеличь лимит.")
         result.update(markdown=markdown, revision=current["revision"] + 1, limit_chars=limit_chars)
         store["coach_memory"] = result
-        store.pop("coach_daily", None)
+        if not markdown and current["markdown"]:
+            store.pop("coach_daily", None)
 
     update_store(save)
     return {**result, "limit_options": MEMORY_LIMITS}
@@ -915,7 +926,6 @@ def update_week_label(request: WeekLabelRequest) -> dict[str, Any]:
             for session in draft["sessions"]
         ):
             store.pop("training_week_draft", None)
-        store.pop("coach_daily", None)
 
     update_store(update)
     return {"week_start": key, "deload": request.deload}
@@ -1101,7 +1111,6 @@ async def activity_detail(
                     rows[index] = updated_activity
                     rows.sort(key=lambda row: str(row.get("start_time") or ""), reverse=True)
                     store["review_revision"] = store.get("review_revision", 0) + 1
-                    store.pop("coach_daily", None)
                     if any(updated_activity.get(field) != previous.get(field) for field in (
                         "distance_meters", "start_time", "type",
                     )):
