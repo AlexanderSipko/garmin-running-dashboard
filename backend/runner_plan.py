@@ -33,6 +33,7 @@ PLAN_RULES = (
 
 class RunnerPlan(BaseModel):
     height_cm: int | None = Field(default=None, ge=50, le=275)
+    target_weight_kg: float | None = Field(default=None, ge=20, le=400)
     goal: str = Field(default="", max_length=160)
     race_date: date | None = None
     stage: Stage | None = None
@@ -92,8 +93,8 @@ def plan_context(raw_plan: dict | None, reference: date) -> dict:
         context["height_cm"] = plan.height_cm
     if plan.goal:
         context["goal"] = plan.goal
-    if plan.stage:
-        context["chosen_stage"] = STAGE_LABELS[plan.stage]
+    if plan.target_weight_kg is not None:
+        context["target_weight_kg"] = plan.target_weight_kg
     if plan.preferences:
         context["preferences"] = plan.preferences
     if plan.key_dates:

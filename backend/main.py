@@ -26,6 +26,7 @@ from coach_usage import TokenUsage, record_daily_usage
 from coach_plan_dialog import TRAINING_TABLE, confirmed_plan_reply, is_plan_request, plan_move_reply
 from coach_context import is_running, strength_summary
 from coach_history import chat_history_page, prepare_chat_history, recent_chat_messages
+from runner_milestones import MILESTONES_LIMIT, RunningTarget, milestones_state
 from coach_memory import MEMORY_LIMITS, memory_state, wants_memory_display
 from coach_tools import GarminCoachTools
 from coach_analysis import analyze_period as run_period_analysis
@@ -44,7 +45,7 @@ from training_week import (
 
 database = Database(settings.database_url, settings.sqlite_path)
 logger = logging.getLogger(__name__)
-COACH_CONTEXT_VERSION = 10
+COACH_CONTEXT_VERSION = 12
 COACH_CHAT_TURNS = 60
 
 
@@ -250,6 +251,9 @@ def analyze_period(
     plan_day: date | None = None,
     store: dict[str, Any] | None = None,
     activity_id: int | None = None,
+    *,
+    include_chat_history: bool = True,
+    milestone_dialog: dict | None = None,
 ) -> dict[str, Any]:
     coach = None
 
@@ -271,6 +275,8 @@ def analyze_period(
             plan_day,
             store,
             activity_id=activity_id,
+            include_chat_history=include_chat_history,
+            milestone_dialog=milestone_dialog,
             personal_coach=request_coach,
             read_store=read_store,
             account_coach_tools=account_coach_tools,
@@ -326,7 +332,7 @@ def coach_cache_revision(store: dict[str, Any]) -> list:
             active_week.get("id"), active_week.get("revision", 0), store.get("deload_weeks"),
             store.get("calendar_plan_revision", 0), store.get("review_revision", 0),
             store.get("coach_history_revision", 0), memory_state(store)["revision"],
-            measurements_revision, (store.get("weather_location") or {}).get("id")]
+            measurements_revision, milestones_state(store)["revision"], (store.get("weather_location") or {}).get("id")]
 
 
 class WeekPlanRequest(BaseModel):
@@ -463,6 +469,7 @@ def propose_training_week(request: WeekDraftRequest) -> dict[str, Any]:
             draft = build_week_draft(
                 store.get("activities", []), store.get("runner_plan") or {}, day, request.preferences, store.get("deload_weeks", {}),
                 earliest_start=last_day + timedelta(days=1) if last_day else None,
+                running_target=milestones_state(store)["target"],
             )
         except ValueError as exc:
             raise HTTPException(409, str(exc)) from None
@@ -652,6 +659,105 @@ class CoachMemoryRequest(BaseModel):
     markdown: str = Field(max_length=max(MEMORY_LIMITS))
     revision: int = Field(ge=0)
     limit_chars: int | None = None
+
+
+class RunnerMilestonesRequest(BaseModel):
+    markdown: str = Field(max_length=MILESTONES_LIMIT)
+    revision: int = Field(ge=0)
+    target: RunningTarget | None = None
+
+
+@app.get("/api/runner-plan/milestones")
+def get_runner_milestones() -> dict:
+    return milestones_state(read_store())
+
+
+class MilestonesDiscussionRequest(BaseModel):
+    reply: str = Field(min_length=1, max_length=1200)
+    previous_answer: str = Field(default="", max_length=MILESTONES_LIMIT)
+    draft: str | None = Field(default=None, max_length=MILESTONES_LIMIT)
+    revision: int | None = Field(default=None, ge=0)
+
+
+@app.post("/api/runner-plan/milestones/proposal")
+def propose_runner_milestones(discussion: MilestonesDiscussionRequest | None = None) -> dict:
+    store = read_store()
+    if not (store.get("runner_plan") or {}).get("goal"):
+        raise HTTPException(422, "Сначала сохрани цель в плане бегуна.")
+    current = milestones_state(store)
+    existing = current["markdown"]
+    if discussion and discussion.revision is not None and discussion.revision != current["revision"]:
+        raise HTTPException(409, "Этапы изменились со времени оценки. Сверь сохранённую версию.")
+    task = (
+        "Блок этапов заполнен. Прочитай сохранённый текст из runner_milestones_markdown "
+        "и оцени его по цели, доступным тренировкам и восстановлению. Если правки не нужны "
+        "или данных для изменения недостаточно, начни ответ с «Без изменений:» и объясни причину. "
+        "Если правка нужна, подготовь полный обновлённый Markdown, сохрани остальные этапы и факты."
+        if existing else
+        "Блок этапов пуст. Прямо сейчас составь первый полный Markdown по сохранённой цели из runner_plan. "
+        "Начни с текущего периода и дай ориентиры до старта. Не отвечай «Без изменений»."
+    )
+    dialog = None
+    if discussion:
+        dialog = discussion.model_dump(exclude={"revision"}, exclude_none=True)
+        task = (
+            "Продолжи обсуждение этапов из milestone_dialog. previous_answer — твой предыдущий ответ, "
+            "reply — новая реплика бегуна. Если он отвечает «да» на твой вопрос о конкретной правке, "
+            "внеси эту правку сейчас в полный Markdown-черновик. При наличии draft используй его "
+            "как основу, сохраняя остальные этапы и факты. Передавай target только при изменении диапазонов. "
+            "Если смысл ответа неясен, задай один вопрос."
+        )
+    today = date.today()
+    result = analyze_period(
+        today - timedelta(days=27), today,
+        question=(
+            "Бегун нажал кнопку этапов в настройках. Это явная просьба выполнить действие сейчас. "
+            f"{task} "
+            "Для каждого этапа укажи период, ориентир и признаки готовности. Не выдумывай даты и ощущения. "
+            "Для черновика вызови propose_runner_milestones. Если известны даты, недельный объём "
+            "и длительная, предложи их в target для ближайших недель. Существующий ориентир меняй "
+            "только при наличии конкретного основания. Если инструмент недоступен, "
+            "верни сам Markdown с заголовками этапов уровня ##. Согласие на запись будет запрошено после показа черновика."
+        ),
+        plan_day=today,
+        store=store,
+        include_chat_history=False,
+        milestone_dialog=dialog,
+    )
+    proposal = result.get("milestones_proposal")
+    if proposal and (
+        proposal["markdown"] != (discussion.draft if discussion and discussion.draft is not None else existing)
+        or ("target" in proposal and proposal["target"] != milestones_state(store)["target"])
+    ):
+        return {"proposal": proposal}
+    answer = result.get("answer", "").strip()
+    if proposal or (existing and answer.casefold().startswith("без изменений:")):
+        return {"assessment": answer if not proposal else "В текущих этапах изменений нет."}
+    if any(line.lstrip().startswith("## ") for line in answer.splitlines()):
+        return {"suggestion": answer, **milestones_state(store)}
+    if answer and (existing or discussion):
+        return {"assessment": answer}
+    raise HTTPException(422, "Консультант не подготовил черновик этапов.")
+
+
+@app.put("/api/runner-plan/milestones")
+def save_runner_milestones(request: RunnerMilestonesRequest) -> dict:
+    result = {}
+
+    def save(store: dict[str, Any]) -> None:
+        current = milestones_state(store)
+        if request.revision != current["revision"]:
+            raise HTTPException(409, "Этапы изменились. Сверь черновик с сохранённой версией.")
+        target = current["target"]
+        if "target" in request.model_fields_set:
+            target = request.target.model_dump(mode="json") if request.target else None
+        result.update(markdown=request.markdown.strip(), revision=current["revision"] + 1, target=target,
+                      updated_at=datetime.now(timezone.utc).isoformat())
+        store["runner_milestones"] = result
+        store.pop("coach_daily", None)
+
+    update_store(save)
+    return result
 
 
 @app.get("/api/coach/memory")

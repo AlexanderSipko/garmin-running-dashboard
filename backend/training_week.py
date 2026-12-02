@@ -12,6 +12,7 @@ from activity_metrics import activity_kind
 from dashboard_data import (
     RunningWeek, completed_running_weeks, monday_of, parse_date, running_week_history, weekly_volume_reference,
 )
+from runner_milestones import RunningTarget
 
 RUN_KINDS = {"easy", "recovery", "long", "tempo", "intervals", "quality", "race"}
 SESSION_DESCRIPTION_LIMIT = 500
@@ -69,6 +70,8 @@ def spread_days(available: list[int], count: int, preferred: int | None) -> tupl
 def build_week_draft(
     activities: list[dict], goal: dict, day: date, preferences: WeekPreferences, deload_weeks: dict,
     earliest_start: date | None = None,
+    *,
+    running_target: dict | None = None,
 ) -> dict:
     load = recent_training_load(activities, day)
     if not load["typical_km"] or load["last_run_week"] < monday_of(day) - timedelta(weeks=2):
@@ -94,7 +97,12 @@ def build_week_draft(
     run_days = spread_days(available, count, preferred) if count else ()
     long_day = (preferred if preferred is not None else run_days[-1]) if count >= 2 and not lighter else None
 
+    target = RunningTarget.model_validate(running_target) if running_target else None
+    if target and not (target.start_date <= dates[0] and dates[-1] <= target.end_date):
+        target = None
     target_km = load["typical_km"] * (0.75 if lighter else 1)
+    if target:
+        target_km = min(target_km, target.weekly_max_km)
     weight = count + (0.3 if long_day is not None else 0)
     sessions = []
     for index, scheduled_day in enumerate(dates):
@@ -102,6 +110,8 @@ def build_week_draft(
         if index in run_days:
             share = 1.3 if index == long_day else 1
             km = int(min(load["longest_km"], target_km * share / weight) * 10) / 10
+            if target and index == long_day:
+                km = min(km, int(target.long_max_km * 10) / 10)
             if km > 0:
                 session.update({
                     "kind": "long" if index == long_day else "easy",
@@ -119,6 +129,16 @@ def build_week_draft(
         reason += " Для облегчённой недели объём снижен."
     if count < requested:
         reason += " Пробежек меньше запроса с учётом привычной частоты и доступных дней."
+    if target:
+        planned = round(sum(session["distance_km"] or 0 for session in sessions), 1)
+        reason += (
+            f" Ориентир этапа: {target.weekly_min_km:g}–{target.weekly_max_km:g} км за неделю, "
+            f"длительная {target.long_min_km:g}–{target.long_max_km:g} км. Предложено {planned:.1f} км."
+        )
+        if planned < target.weekly_min_km:
+            reason += " До нижней границы объём не увеличивали с учётом недавней нагрузки и ограничений недели."
+        if long_day is not None and (sessions[long_day]["distance_km"] or 0) < target.long_min_km:
+            reason += " Длительная короче ориентира с учётом привычной дистанции и объёма недели."
     return {"rationale": reason, "sessions": sessions, "lighter": lighter, "marked_deload": marked_deload}
 
 
@@ -346,3 +366,83 @@ def week_context(plan: dict | None, activities: list[dict], today: date) -> dict
             for day in progress["sessions"]
         ],
     }
+
+
+def daily_plan_context(store: dict, activities: list[dict], day: date) -> dict:
+    """Resolve calendar entries and progress for the daily summary from confirmed data."""
+    day_key = day.isoformat()
+    plans = [store.get("training_week_active"), *reversed(store.get("training_week_history", []))]
+    calendar = {}
+    totals = None
+    for plan in plans:
+        if not plan or not plan["sessions"]:
+            continue
+        first, last = plan["sessions"][0]["date"], plan["sessions"][-1]["date"]
+        if totals is None and first <= day_key <= last:
+            progress = week_progress(plan, activities, day)
+            totals = {
+                "start_date": first,
+                "end_date": last,
+                "through_date": day_key,
+                "planned_km": progress["planned_km"],
+                "planned_to_date_km": progress["planned_to_date_km"],
+                "actual_run_km": progress["actual_run_km"],
+            }
+        for session in plan["sessions"]:
+            calendar.setdefault(session["date"], session)
+    for key, session in store.get("calendar_training_sessions", {}).items():
+        calendar.setdefault(key, session)
+
+    def summary(session):
+        return {key: session.get(key) for key in ("date", "kind", "distance_km")} if session else None
+
+    next_session = next(
+        (calendar[key] for key in sorted(calendar) if key > day_key and calendar[key]["kind"] != "rest"), None
+    )
+    return {
+        "date": day_key,
+        "today_session": summary(calendar.get(day_key)),
+        "next_session": summary(next_session),
+        "plan_totals": totals,
+        "today_run_km": round(sum(
+            float(row.get("distance_meters") or 0)
+            for row in activities
+            if parse_date(row.get("start_time")) == day and activity_kind(row) == "run"
+        ) / 1000, 1),
+    }
+
+
+def daily_plan_paragraph(context: dict) -> str:
+    labels = {
+        "rest": "отдых", "easy": "лёгкий бег", "recovery": "восстановительный бег",
+        "long": "длительная", "tempo": "темповая", "intervals": "интервалы",
+        "quality": "качественная тренировка", "race": "старт",
+    }
+
+    def date_label(value: str) -> str:
+        return date.fromisoformat(value).strftime("%d.%m.%Y")
+
+    def km(value: float) -> str:
+        return f"{value:.1f}".replace(".", ",") + " км"
+
+    def describe(session: dict) -> str:
+        label = labels.get(session["kind"], "тренировка")
+        return f"{label}, {km(session['distance_km'])}" if session["distance_km"] is not None else label
+
+    day = date_label(context["date"])
+    today_session = context["today_session"]
+    parts = [f"ПЛАН И ФАКТ. {day}: по плану {describe(today_session)}." if today_session
+             else f"ПЛАН И ФАКТ. {day}: подтверждённого занятия в календаре нет."]
+    if context["today_run_km"]:
+        parts.append(f"Garmin записал {km(context['today_run_km'])} бега за день.")
+    totals = context["plan_totals"]
+    if totals is not None:
+        start, end = date_label(totals["start_date"]), date_label(totals["end_date"])
+        parts.append(
+            f"План {start} — {end}: к {day} записано {km(totals['actual_run_km'])} "
+            f"при {km(totals['planned_to_date_km'])} по плану."
+        )
+    next_session = context["next_session"]
+    if next_session:
+        parts.append(f"Следующее занятие — {date_label(next_session['date'])}, {describe(next_session)}.")
+    return " ".join(parts)

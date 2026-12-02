@@ -21,7 +21,7 @@ function Dashboard({ demo, account, planRevision, weather, onWeatherChange, page
 
   let content;
   if (pagePath === measurementsPath) {
-    content = <BodyMeasurements account={account} request={accountRequest} />;
+    content = <BodyMeasurements account={account} request={accountRequest} planRevision={planRevision} />;
   } else if (pagePath === workoutsPath) {
     content = <WorkoutHistory activities={dashboard.activities} loading={dashboard.loading} error={dashboard.error} demo={demo}
       onActivityUpdated={dashboard.replaceActivity} coachEnabled={coachEnabled} coachModelLabel={coachModelLabel}

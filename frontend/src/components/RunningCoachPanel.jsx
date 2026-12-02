@@ -6,6 +6,7 @@ import { requestWeek } from "./PlannedSessionEditor";
 import CoachDisclosure from "./CoachDisclosure";
 import CoachSessionProposal from "./CoachSessionProposal";
 import { CoachMemoryProposal } from "./CoachMemory";
+import RunnerMilestones from "./RunnerMilestones";
 import TrainingWeekPanel from "./TrainingWeekPanel";
 import useRunningCoach from "../hooks/useRunningCoach";
 
@@ -15,6 +16,8 @@ function Consultation({ active, focusDay, label, period, periodStart, periodEnd,
   const [sessionProposal, setSessionProposal] = useState(null);
   const [memoryProposal, setMemoryProposal] = useState(null);
   const [memorySaved, setMemorySaved] = useState(false);
+  const [milestonesProposal, setMilestonesProposal] = useState(null);
+  const [milestonesSaved, setMilestonesSaved] = useState(false);
   const [weekProposal, setWeekProposal] = useState(null);
   const [savingWeek, setSavingWeek] = useState(false);
   const [weekError, setWeekError] = useState("");
@@ -28,12 +31,14 @@ function Consultation({ active, focusDay, label, period, periodStart, periodEnd,
     event.preventDefault();
     if (!question.trim() || busy) return;
     setMemorySaved(false);
+    setMilestonesSaved(false);
     void coach.ask(question).then((result) => {
       if (result?.training_week_proposal) {
         setWeekProposal(result.training_week_proposal);
         setWeekError("");
       }
       if (result?.training_session) setSessionProposal(result.training_session);
+      if (result?.milestones_proposal) setMilestonesProposal(result.milestones_proposal);
       if (result?.memory_proposal) setMemoryProposal(result.memory_proposal);
       if (result?.training_move) setMoveProposal(result.training_move);
     });
@@ -97,6 +102,9 @@ function Consultation({ active, focusDay, label, period, periodStart, periodEnd,
           setWeekRefresh((value) => value + 1);
           setSessionProposal(null);
         }} />}
+      {milestonesProposal && <RunnerMilestones key={JSON.stringify(milestonesProposal)} proposal={milestonesProposal}
+        onClose={(saved) => { setMilestonesSaved(saved); setMilestonesProposal(null); }} />}
+      {milestonesSaved && <p role="status" className="text-xs text-emerald-300">Этапы до цели сохранены.</p>}
       {memoryProposal && <CoachMemoryProposal key={memoryProposal.note} proposal={memoryProposal}
         onClose={(saved) => { setMemorySaved(saved); setMemoryProposal(null); }} />}
       {memorySaved && <p role="status" className="text-xs text-emerald-300">Сохранено в памяти консультанта.</p>}

@@ -1,13 +1,5 @@
 import { useEffect, useState } from "react";
-import { Flag } from "lucide-react";
-
-const stages = [
-  ["", "Пока не выбран"],
-  ["base", "Базовый период"],
-  ["build", "Подготовка к старту"],
-  ["taper", "Снижение нагрузки перед стартом"],
-  ["recovery", "Восстановление"],
-];
+import RunnerMilestones from "./RunnerMilestones";
 
 const zoneGuide = [
   ["Восстановительный", "border-slate-400"],
@@ -26,6 +18,8 @@ function withZoneEnds(plan) {
 }
 
 const field = "min-w-0 rounded-lg border border-slate-600 bg-slate-950 px-3 py-2 text-sm";
+
+const saveButton = "w-fit rounded-lg border border-[#806044] bg-[#3a3025] px-3 py-2 text-sm font-semibold text-[#f3bc7f] disabled:opacity-50";
 
 function ZoneFields({ title, description, prefix, unit, min, max, plan, setPlan }) {
   return (
@@ -139,8 +133,8 @@ export default function RunnerPlanForm({ request, onSaved }) {
 
   function change(event) {
     const { name, value } = event.target;
-    const nextValue = name === "height_cm" ? (value ? Number(value) : null)
-      : name === "race_date" || name === "stage" ? value || null : value;
+    const nextValue = ["height_cm", "target_weight_kg"].includes(name) ? (value ? Number(value) : null)
+      : name === "race_date" ? value || null : value;
     setPlan((current) => ({
       ...current,
       [name]: nextValue,
@@ -148,53 +142,64 @@ export default function RunnerPlanForm({ request, onSaved }) {
   }
 
   return (
-    <section className="grid gap-3 rounded-2xl border border-slate-700 bg-[#1b262c] p-4" aria-labelledby="runner-plan-title">
-      <h3 id="runner-plan-title" className="flex items-center gap-2 text-base font-semibold">
-        <Flag size={17} aria-hidden="true" /> План бегуна
-      </h3>
-      <p className="text-sm text-slate-300">
-        Консультант учтёт этот план. Этап можно выбрать самому или оставить пустым, чтобы обсудить его с консультантом.
-      </p>
+    <section className="grid min-w-0 gap-3" aria-label="План бегуна">
       {plan ? (
-        <form className="grid gap-3" onSubmit={save}>
-          <label className="grid gap-1 text-sm">
-            Цель
-            <input className={field} name="goal" value={plan.goal} maxLength={160} onChange={change}
-              placeholder="Полумарафон быстрее 1:45" />
-          </label>
-          <label className="grid gap-1 text-sm">
-            Рост, см
-            <input className={`${field} w-full max-w-40`} name="height_cm" type="number" inputMode="numeric"
-              min={50} max={275} step={1} value={plan.height_cm ?? ""} onChange={change} />
-          </label>
-          <div className="grid gap-3 sm:grid-cols-2">
-            <label className="grid gap-1 text-sm">
-              Дата старта
-              <input className={field} name="race_date" type="date" value={plan.race_date || ""} onChange={change} />
-            </label>
-            <label className="grid gap-1 text-sm">
-              Мой этап
-              <select className={field} name="stage" value={plan.stage || ""} onChange={change}>
-                {stages.map(([value, label]) => <option key={value} value={value}>{label}</option>)}
-              </select>
-            </label>
-          </div>
-          <label className="grid gap-1 text-sm">
-            Другие важные даты
-            <textarea className={field} name="key_dates" value={plan.key_dates} maxLength={240} rows={2}
-              onChange={change} placeholder="12 апреля — контрольный забег" />
-          </label>
-          <label className="grid gap-1 text-sm">
-            Предпочтения и ограничения
-            <textarea className={field} name="preferences" value={plan.preferences} maxLength={360} rows={2}
-              onChange={change} placeholder="Бегаю четыре раза в неделю. Длительная по воскресеньям." />
-          </label>
-          <ZoneFields title="Пульсовые зоны для бега" description="Перенеси границы из Garmin в уд/мин."
-            prefix="heart_rate_zone" unit="уд/мин" min={30} max={250} plan={plan} setPlan={setPlan} />
-          <ZoneFields title="Зоны мощности для бега" description="Перенеси нижнюю и верхнюю границы беговых зон в ваттах."
-            prefix="power_zone" unit="Вт" min={0} max={3000} plan={plan} setPlan={setPlan} />
-          <button className="w-fit rounded-lg border border-[#806044] bg-[#3a3025] px-3 py-2 text-sm font-semibold text-[#f3bc7f] disabled:opacity-50"
-            type="submit" disabled={busy}>{busy ? "Сохраняю…" : "Сохранить план"}</button>
+        <form className="grid min-w-0 gap-3" onSubmit={save} onInvalidCapture={(event) => {
+          const section = event.target.closest("details");
+          if (section) section.open = true;
+        }}>
+          <details open className="min-w-0 rounded-2xl border border-slate-700 bg-[#1b262c] p-4">
+            <summary className="cursor-pointer font-semibold">Зоны пульса и мощности</summary>
+            <div className="mt-3 grid min-w-0 gap-3">
+              <div className="grid min-w-0 items-start gap-3 md:grid-cols-2">
+                <ZoneFields title="Пульсовые зоны для бега" description="Перенеси границы из Garmin в уд/мин."
+                  prefix="heart_rate_zone" unit="уд/мин" min={30} max={250} plan={plan} setPlan={setPlan} />
+                <ZoneFields title="Зоны мощности для бега" description="Перенеси нижнюю и верхнюю границы беговых зон в ваттах."
+                  prefix="power_zone" unit="Вт" min={0} max={3000} plan={plan} setPlan={setPlan} />
+              </div>
+              <button className={saveButton} type="submit" disabled={busy}
+                title="Сохраняет зоны и поля плана">{busy ? "Сохраняю…" : "Сохранить зоны"}</button>
+            </div>
+          </details>
+          <details open className="min-w-0 rounded-2xl border border-slate-700 bg-[#1b262c] p-4">
+            <summary className="cursor-pointer font-semibold">Цель и этапы</summary>
+            <div className="mt-3 grid min-w-0 gap-3">
+              <label className="grid gap-1 text-sm">
+                Цель
+                <input className={field} name="goal" value={plan.goal} maxLength={160} onChange={change}
+                  placeholder="Полумарафон быстрее 1:45" />
+              </label>
+              <div className="grid gap-3 sm:grid-cols-3">
+                <label className="grid min-w-0 gap-1 text-sm">
+                  Дата старта
+                  <input className={field} name="race_date" type="date" value={plan.race_date || ""} onChange={change} />
+                </label>
+                <label className="grid min-w-0 gap-1 text-sm">
+                  Рост, см
+                  <input className={field} name="height_cm" type="number" inputMode="numeric"
+                    min={50} max={275} step={1} value={plan.height_cm ?? ""} onChange={change} />
+                </label>
+                <label className="grid min-w-0 gap-1 text-sm">
+                  Целевой вес, кг
+                  <input className={field} name="target_weight_kg" type="number" inputMode="decimal"
+                    min={20} max={400} step={0.1} value={plan.target_weight_kg ?? ""} onChange={change} />
+                </label>
+              </div>
+              <RunnerMilestones hasGoal={Boolean(savedPlan?.goal)} />
+              <label className="grid gap-1 text-sm">
+                Другие важные даты
+                <textarea className={field} name="key_dates" value={plan.key_dates} maxLength={240} rows={2}
+                  onChange={change} placeholder="12 апреля — контрольный забег" />
+              </label>
+              <label className="grid gap-1 text-sm">
+                Предпочтения и ограничения
+                <textarea className={field} name="preferences" value={plan.preferences} maxLength={360} rows={2}
+                  onChange={change} placeholder="Бегаю четыре раза в неделю. Длительная по воскресеньям." />
+              </label>
+              <button className={saveButton}
+                type="submit" disabled={busy}>{busy ? "Сохраняю…" : "Сохранить план"}</button>
+            </div>
+          </details>
         </form>
       ) : !error && <p className="text-sm text-slate-300" role="status">Загружаю план…</p>}
       {feedback && <p className={error ? "text-sm text-rose-300" : "text-sm text-emerald-300"} role={error ? "alert" : "status"}>{feedback}</p>}

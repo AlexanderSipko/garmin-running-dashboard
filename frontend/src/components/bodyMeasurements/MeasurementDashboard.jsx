@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { CartesianGrid, Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
+import { CartesianGrid, Line, LineChart, ReferenceLine, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 import { localDateKey } from "../../lib/wellnessDates";
 import { measurements } from "./measurements";
 
@@ -41,16 +41,27 @@ const signedNumber = new Intl.NumberFormat("ru-RU", { maximumFractionDigits: 1, 
 const colors = ["#ffc988", "#c4b5fd", "#93c5fd", "#6ee7b7", "#67e8f9", "#f9a8d4", "#fdba74", "#bef264", "#fca5a5"];
 const overviewKeys = ["weight", "waist"];
 
-function MeasurementTrend({ title, points, options, selected, toggle, grouping }) {
+function MeasurementTrend({ title, points, options, selected, toggle, grouping, targetWeight }) {
   if (!options.length) return null;
   const metrics = options.filter(({ key }) => selected.includes(key));
+  const showTarget = Number.isFinite(targetWeight) && metrics.some(({ key }) => key === "weight");
   const units = [...new Set(metrics.map(({ unit }) => unit))];
   const [, axisDate, tooltipDate = axisDate] = groupings[grouping];
   const data = points.filter((point) => metrics.some(({ key }) => Number.isFinite(point[key])));
 
+  const singleDate = data.length === 1 ? data[0].date : null;
+  const datePadding = 86400000;
+  const dateDomain = singleDate === null ? ["dataMin", "dataMax"] : [singleDate - datePadding, singleDate + datePadding];
+
   return (
     <article className="grid min-w-0 gap-3 rounded-xl border border-[#344852] bg-[#19262e] p-3 sm:p-4">
-      <h3 className="font-semibold">{title}</h3>
+      <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
+        <h3 className="font-semibold">{title}</h3>
+        {showTarget && <span className="inline-flex items-center gap-2 text-xs text-amber-200">
+          <span className="w-5 border-t-2 border-dashed border-amber-200" aria-hidden="true" />
+          Цель {number.format(targetWeight)} кг
+        </span>}
+      </div>
       <div className="grid grid-cols-2 gap-1.5 sm:grid-cols-[repeat(auto-fit,minmax(7.5rem,9rem))]">
         {options.map(({ key, label, unit, color, values }) => {
           const last = values.at(-1);
@@ -75,12 +86,12 @@ function MeasurementTrend({ title, points, options, selected, toggle, grouping }
           );
         })}
       </div>
-      {!metrics.length ? <p className="text-sm text-slate-400">Нажми на карточку, чтобы показать линию.</p> : data.length > 1 ? (
+      {!metrics.length ? <p className="text-sm text-slate-400">Нажми на карточку, чтобы показать линию.</p> : (data.length > 1 || (showTarget && data.length === 1)) ? (
         <div className="h-56 min-w-0 rounded-lg bg-[#172229] pt-1 sm:h-64">
           <ResponsiveContainer width="100%" height="100%">
             <LineChart data={data} margin={{ top: 10, right: 8, bottom: 4, left: 0 }}>
               <CartesianGrid vertical={false} stroke="#344852" strokeDasharray="3 5" />
-              <XAxis dataKey="date" type="number" scale="time" domain={["dataMin", "dataMax"]}
+              <XAxis dataKey="date" type="number" scale="time" domain={dateDomain} allowDataOverflow
                 ticks={data.map(({ date }) => date)} tickFormatter={(value) => axisDate.format(value)} minTickGap={24}
                 tick={{ fill: "#cbd5e1", fontSize: 11 }} axisLine={false} tickLine={false} tickMargin={7} />
               {units.map((unit) => (
@@ -94,6 +105,8 @@ function MeasurementTrend({ title, points, options, selected, toggle, grouping }
                 ]}
                 contentStyle={{ background: "#202f38", border: "1px solid #344852", borderRadius: 8 }}
                 labelStyle={{ color: "#f1f5f9" }} />
+              {showTarget && <ReferenceLine yAxisId="кг" y={targetWeight} ifOverflow="extendDomain"
+                stroke="#fde68a" strokeWidth={1.5} strokeDasharray="6 4" />}
               {metrics.map(({ key, label, unit, color }) => (
                 <Line key={key} dataKey={key} name={label} yAxisId={unit} type="linear"
                   stroke={color} strokeWidth={2} dot={{ r: 2.5, fill: color, stroke: "#172229", strokeWidth: 1 }}
@@ -107,7 +120,7 @@ function MeasurementTrend({ title, points, options, selected, toggle, grouping }
   );
 }
 
-export default function MeasurementDashboard({ entries, loading, error }) {
+export default function MeasurementDashboard({ entries, loading, error, targetWeight }) {
   const [selection, setSelection] = useState(null);
   const [period, setPeriod] = useState(yearPeriod);
   const [grouping, setGrouping] = useState("day");
@@ -169,7 +182,7 @@ export default function MeasurementDashboard({ entries, loading, error }) {
               {allSelected ? "Снять выбор" : "Выбрать все"}
             </button>
           </div>
-          <MeasurementTrend title="Вес и талия" points={chartPoints} grouping={grouping} selected={selected} toggle={toggle}
+          <MeasurementTrend title="Вес и талия" targetWeight={targetWeight} points={chartPoints} grouping={grouping} selected={selected} toggle={toggle}
             options={options.filter(({ key }) => overviewKeys.includes(key))} />
           <MeasurementTrend title="Другие обхваты" points={chartPoints} grouping={grouping} selected={selected} toggle={toggle}
             options={options.filter(({ key }) => !overviewKeys.includes(key))} />

@@ -1,6 +1,7 @@
 """Private, read-only Garmin tools exposed to the consultant over MCP."""
 
 import asyncio
+from runner_milestones import MILESTONES_LIMIT, RunningTarget, milestones_state
 from coach_memory import memory_proposal
 from running_power import power_zone_bounds, power_zone_durations, running_power_for_period
 from copy import deepcopy
@@ -24,12 +25,30 @@ from weekly_heart_rate import weekly_running_zones
 from training_week import WeekPreferences, build_week_draft, change_week_distance, save_calendar_session
 
 
+def zone_times_with_coverage(distribution: dict | None, activity: dict) -> dict | None:
+    if not distribution or distribution["covered_seconds"] <= 0:
+        return distribution
+    covered = distribution["covered_seconds"]
+    duration = activity.get("duration_seconds") or activity.get("moving_duration_seconds")
+    return {
+        **distribution,
+        "percent_of_covered_time_by_zone": {
+            zone: round(100 * seconds / covered, 1)
+            for zone, seconds in distribution["seconds_by_zone"].items()
+        },
+        "coverage_percent_of_activity": round(100 * covered / duration, 1)
+        if isinstance(duration, (int, float)) and duration >= covered else None,
+        "activity_duration_seconds": duration,
+    }
+
+
 class GarminCoachTools:
     """One instance per request, scoped to the authenticated account."""
 
     def __init__(self, store, read_detail, garmin_key, read_details):
         self.session_proposal = None
         self.week_proposal = None
+        self.milestones_proposal = None
         self.memory_proposal = None
         self.allow_memory = False
         self.review_only = False
@@ -45,6 +64,19 @@ class GarminCoachTools:
                 return proposal
             self.memory_proposal = proposal
             return {"note": proposal["note"], "saved": False}
+
+        @self.server.tool()
+        def propose_runner_milestones(markdown: str, target: RunningTarget | None = None) -> dict:
+            """Propose the complete roadmap Markdown for runner confirmation. Preserve other stages and facts."""
+            if self.review_only:
+                return {"error": "Предложение этапов доступно в чате."}
+            markdown = markdown.strip()
+            if not markdown or len(markdown) > MILESTONES_LIMIT:
+                return {"error": f"Подготовь Markdown от 1 до {MILESTONES_LIMIT} символов."}
+            self.milestones_proposal = {"markdown": markdown, "revision": milestones_state(store)["revision"]}
+            if target is not None:
+                self.milestones_proposal["target"] = target.model_dump(mode="json")
+            return {"proposed": True, "saved": False}
 
         @self.server.tool()
         def get_garmin_recovery(day: date) -> dict:
@@ -126,10 +158,11 @@ class GarminCoachTools:
             power_zones = power_zone_bounds(store.get("runner_plan")) if activity_kind(activity) == "run" else []
             power_histogram = (saved or {}).get("running_power_seconds_by_watt")
             power_times = power_zone_durations(power_histogram, power_zones) if power_histogram and power_zones else None
+            heart_rate_times = running_zone_times(saved, zones) if activity_kind(activity) == "run" else None
             return {
-                "heart_rate_zone_times": running_zone_times(saved, zones) if activity_kind(activity) == "run" else None,
+                "heart_rate_zone_times": zone_times_with_coverage(heart_rate_times, activity),
                 **({"running_power": power} if power else {}),
-                **({"power_zone_times": {**power_times, "source": "fit_samples",
+                **({"power_zone_times": {**zone_times_with_coverage(power_times, activity), "source": "fit_samples",
                                          "bounds_watts": power_zones}} if power_times else {}),
                 "average_heart_rate_bpm": activity.get("avg_hr_bpm"),
                 "max_heart_rate_bpm": activity.get("max_hr_bpm"),
@@ -204,7 +237,7 @@ class GarminCoachTools:
             saved = read_detail(activity_id)
             estimated = running_zone_times(saved, zones)
             if estimated and estimated["source"] == "fit_samples":
-                return estimated
+                return zone_times_with_coverage(estimated, activity)
             key = garmin_key()
             if key:
                 try:
@@ -212,10 +245,10 @@ class GarminCoachTools:
                         detail = get_running_activity_detail(activity_id, key=key, cache_path=Path(directory) / "token.json")
                     exact = running_zone_times(detail, zones)
                     if exact:
-                        return exact
+                        return zone_times_with_coverage(exact, activity)
                 except Exception:
                     pass
-            return estimated or {"error": "Garmin не предоставил точки пульса для расчёта."}
+            return zone_times_with_coverage(estimated, activity) or {"error": "Garmin не предоставил точки пульса для расчёта."}
 
         @self.server.tool()
         def propose_running_week(preferences: WeekPreferences) -> dict:
@@ -228,6 +261,7 @@ class GarminCoachTools:
                     store.get("activities", []), store.get("runner_plan") or {}, today, preferences,
                     store.get("deload_weeks", {}),
                     earliest_start=last_day + timedelta(days=1) if last_day else None,
+                    running_target=milestones_state(store)["target"],
                 )
             except ValueError as error:
                 return {"error": str(error)}

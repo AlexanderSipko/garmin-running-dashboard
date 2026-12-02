@@ -15,6 +15,7 @@ async function requestMemory(update) {
 
 export default function CoachMemorySettings() {
   const [memory, setMemory] = useState(null);
+  const [storedMarkdown, setStoredMarkdown] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [saved, setSaved] = useState(false);
@@ -26,7 +27,9 @@ export default function CoachMemorySettings() {
     setError("");
     setSaved(false);
     try {
-      setMemory(await requestMemory(update));
+      const result = await requestMemory(update);
+      setMemory(result);
+      setStoredMarkdown(result.markdown);
       setSaved(Boolean(update));
     } catch (failure) {
       setError(failure.message);
@@ -68,6 +71,12 @@ export default function CoachMemorySettings() {
             : " Больше записанного текста даёт больше контекста и может увеличить расход входных токенов."}
         </p>
         <div className="flex flex-wrap gap-2">
+          {!storedMarkdown.trim() && !memory.markdown.trim() && (
+            <button type="button" className={button} disabled={busy} onClick={() => {
+              setMemory({ ...memory, markdown: "# Как общаться с консультантом\n\n- Обращайся ко мне по имени.\n- В сводке сначала расскажи, что получилось, затем предложи один следующий шаг.\n- Если данных мало, скажи, чего не хватает." });
+              setSaved(false);
+            }}>Предложить пример</button>
+          )}
           <button type="button" className={button} disabled={busy || overLimit} onClick={() => loadOrSave(memory)}>Сохранить</button>
           <button type="button" className={button} disabled={busy || !memory.markdown}
             onClick={() => loadOrSave({ ...memory, markdown: "" })}>Очистить</button>

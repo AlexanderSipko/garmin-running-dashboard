@@ -327,7 +327,7 @@ export default function AccountPanel({ account, onChange, onPlanSaved, weatherLo
       </dialog>
       <dialog ref={settingsDialog} aria-labelledby="settings-title"
         onCancel={(event) => { event.preventDefault(); open(null); }}
-        className="m-auto [--dialog-vertical-gap:1.5rem] max-h-[calc(100dvh-var(--dialog-vertical-gap))] w-[calc(100%-1.5rem)] max-w-[900px] overflow-y-auto overscroll-contain rounded-2xl border border-[#415157] bg-[#162128] p-0 text-slate-100 shadow-2xl backdrop:bg-[#091014]/80 backdrop:backdrop-blur-sm sm:rounded-3xl">
+        className="m-auto [--dialog-vertical-gap:1.5rem] max-h-[calc(100dvh-var(--dialog-vertical-gap))] w-[calc(100%-1.5rem)] max-w-[1200px] overflow-y-auto overscroll-contain rounded-2xl border border-[#415157] bg-[#162128] p-0 text-slate-100 shadow-2xl backdrop:bg-[#091014]/80 backdrop:backdrop-blur-sm sm:rounded-3xl">
         {settingsOpen && (
           <>
             <div className="sticky top-0 z-10 flex items-start justify-between gap-3 border-b border-[#415157] bg-[#1d2a31] px-4 py-3 sm:px-6 sm:py-4">
@@ -343,34 +343,41 @@ export default function AccountPanel({ account, onChange, onPlanSaved, weatherLo
               </button>
             </div>
             <div className="grid gap-4 p-3 sm:p-5">
-              {account.recovery_admin === "verify" && (
-                <div className="grid gap-2 rounded-xl border border-slate-700 p-3 text-sm text-slate-300">
-                  <p>Чтобы открыть вкладку «Пользователи», один раз подтверди свою почту через смену пароля по ссылке.</p>
-                  <button type="button" className={`${button} w-fit`} onClick={() => open("forgot-password")}>Подтвердить почту</button>
-                </div>
+              {["verify", "active"].includes(account.recovery_admin) && (
+                <details open className="min-w-0 rounded-xl border border-slate-700 p-3">
+                  <summary className="cursor-pointer text-sm font-semibold">Пользователи и база данных</summary>
+                  <div className="mt-3 grid min-w-0 gap-3">
+                    {account.recovery_admin === "verify" ? (
+                      <>
+                        <p className="text-sm text-slate-300">Чтобы открыть вкладку «Пользователи», подтверди почту через смену пароля по ссылке.</p>
+                        <button type="button" className={`${button} w-fit`} onClick={() => open("forgot-password")}>Подтвердить почту</button>
+                      </>
+                    ) : (
+                      <>
+                        <button type="button" className={`${button} w-fit`} aria-expanded={showUsers}
+                          onClick={() => setShowUsers((value) => !value)}>
+                          {showUsers ? "Вернуться в настройки" : "Пользователи"}
+                        </button>
+                        <AdminDatabaseSize request={accountRequest} />
+                      </>
+                    )}
+                  </div>
+                </details>
               )}
-              {account.recovery_admin === "active" && (
-                <button type="button" className={`${button} w-fit`} aria-expanded={showUsers}
-                  onClick={() => setShowUsers((value) => !value)}>
-                  {showUsers ? "Вернуться в настройки" : "Пользователи"}
-                </button>
-              )}
-              {account.recovery_admin === "active" && <AdminDatabaseSize request={accountRequest} />}
               {showUsers ? <RecoveryUsers request={accountRequest} /> : (
-                <div className="grid items-start gap-4 md:grid-cols-2">
-                  <section className="grid min-w-0 gap-3" aria-labelledby="connection-settings-title">
-                    <h3 id="connection-settings-title" className="px-1 text-sm font-semibold text-slate-300">Подключения</h3>
-                    <KeySetting provider="garmin" label="Garmin Personal API key" configured={account.garmin}
-                      onChange={(garmin) => onChange((previous) => ({ ...previous, garmin }))} />
-                    <CoachProviderSetting account={account} onChange={onChange} onPlanSaved={onPlanSaved} />
-                  </section>
-                  <section className="grid min-w-0 gap-3" aria-labelledby="personal-settings-title">
-                    <h3 id="personal-settings-title" className="px-1 text-sm font-semibold text-slate-300">Предпочтения</h3>
-                    <WeatherSettings key={account.id} location={weatherLocation} request={accountRequest} onChange={onWeatherChange} />
-                    <RunnerPlanForm key={account.id} request={accountRequest} onSaved={onPlanSaved} />
-                    <CoachMemorySettings key={`memory-${account.id}`} />
-                  </section>
-                  <details className="rounded-xl border border-[#415157] p-3 text-sm text-slate-300 md:col-span-2">
+                <div className="grid min-w-0 gap-4">
+                  <details open className="min-w-0 rounded-xl border border-slate-700 p-3">
+                    <summary className="cursor-pointer text-sm font-semibold">Подключения и API</summary>
+                    <div className="mt-3 grid min-w-0 gap-3">
+                      <KeySetting provider="garmin" label="Garmin Personal API key" configured={account.garmin}
+                        onChange={(garmin) => onChange((previous) => ({ ...previous, garmin }))} />
+                      <CoachProviderSetting account={account} onChange={onChange} onPlanSaved={onPlanSaved} />
+                      <WeatherSettings key={account.id} location={weatherLocation} request={accountRequest} onChange={onWeatherChange} />
+                    </div>
+                  </details>
+                  <RunnerPlanForm key={account.id} request={accountRequest} onSaved={onPlanSaved} />
+                  <CoachMemorySettings key={`memory-${account.id}`} />
+                  <details className="rounded-xl border border-[#415157] p-3 text-sm text-slate-300">
                     <summary className="cursor-pointer font-semibold">Как общаться с консультантом</summary>
                     <ul className="mt-2 list-disc space-y-1 pl-5">
                       <li>Предпочтение: «Запомни: по понедельникам и средам я бегаю в манеже».</li>
@@ -380,7 +387,7 @@ export default function AccountPanel({ account, onChange, onPlanSaved, weatherLo
                     </ul>
                     <p className="mt-2">Нажми «Запомнить» в карточке, чтобы сохранить заметку. Исправить или очистить записи можно в «Памяти консультанта» выше.</p>
                   </details>
-                  <p className="px-1 text-xs text-slate-400 md:col-span-2">Версия {appVersion}</p>
+                  <p className="px-1 text-xs text-slate-400">Версия {appVersion}</p>
                 </div>
               )}
             </div>

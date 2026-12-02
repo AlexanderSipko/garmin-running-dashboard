@@ -1,11 +1,13 @@
 from __future__ import annotations
 
 import logging
+import re
 from datetime import date, timedelta
 from typing import Any, Callable
 
 from fastapi import HTTPException
 
+from activity_metrics import activity_kind
 from coach import IncompleteCoachAnswer, RunningCoach, has_tool_protocol
 from coach_context import (
     activities_between, daily_coach_context, is_running, runner_measurements_context,
@@ -15,10 +17,14 @@ from coach_tools import GarminCoachTools
 from coach_memory import memory_state, wants_memory_update
 from providers.gigachat import GigaChatError
 from providers.openai import OpenAIError
+from runner_milestones import milestones_state
 from runner_plan import plan_context
-from training_week import week_context
+from training_week import RUN_KINDS, daily_plan_context, daily_plan_paragraph, week_context
 
 logger = logging.getLogger(__name__)
+DUPLICATE_DAILY_PLAN = re.compile(
+    r"^\s*(?:#{1,6}\s+)?\*{0,2}ПЛАН И ФАКТ(?=\s|[.:*]|$)", re.IGNORECASE,
+)
 
 
 def analyze_period(
@@ -34,6 +40,8 @@ def analyze_period(
     store: dict[str, Any] | None = None,
     *,
     activity_id: int | None = None,
+    include_chat_history: bool = True,
+    milestone_dialog: dict | None = None,
     personal_coach: Callable[[], RunningCoach],
     read_store: Callable[[], dict[str, Any]],
     account_coach_tools: Callable[[dict[str, Any]], GarminCoachTools],
@@ -69,7 +77,7 @@ def analyze_period(
         tools = account_coach_tools(store)
         tools.review_only = activity_id is not None
         tools.allow_memory = not tools.review_only and wants_memory_update(question)
-        history = store.get("coach_chat_history", [])
+        history = store.get("coach_chat_history", []) if include_chat_history else []
         conversation = [
             turn for turn in history
             if turn["role"] != "assistant" or (
@@ -77,7 +85,7 @@ def analyze_period(
                 and any(char.isalpha() for char in turn.get("content", ""))
             )
         ][-(6 if activity_id is not None else 8):]
-        if chat_summary:
+        if include_chat_history and chat_summary:
             conversation = [{"role": "assistant", "content": chat_summary[:450]}, *conversation]
     elif daily:
         day_key = reference_day.isoformat()
@@ -92,6 +100,8 @@ def analyze_period(
         "previous_strength": strength_summary(previous) if previous is not None else None,
         "last_sync_at": store.get("synced_at"),
     }
+    if milestone_dialog:
+        activity_summary["milestone_dialog"] = milestone_dialog
     measurements = runner_measurements_context(store, min(end, reference_day))
     if measurements:
         activity_summary["runner_measurements"] = measurements
@@ -105,6 +115,7 @@ def analyze_period(
             "activity_id": activity_id,
             "name": activity.get("name"),
             "type": activity.get("type"),
+            "kind": activity_kind(activity),
             "distance_meters": activity.get("distance_meters"),
             "moving_duration_seconds": activity.get("moving_duration_seconds") or activity.get("duration_seconds"),
             "avg_hr_bpm": activity.get("avg_hr_bpm"),
@@ -118,6 +129,9 @@ def analyze_period(
             "если оно есть и относится к тренировке. Учитывай сохранённую цель, если она есть. "
             "Если задания нет, оцени тренировку по её фактическим данным. Вопрос бегуна: " + question
         )
+    summary_calendar = daily_plan_context(store, rows, reference_day) if daily and not question else None
+    if summary_calendar is not None:
+        activity_summary["daily_calendar"] = summary_calendar
     calendar_sessions = store.get("calendar_training_sessions", {})
     if activity_id is not None:
         feedback = store.get("workout_reviews", {}).get(str(activity_id))
@@ -133,9 +147,9 @@ def analyze_period(
         for key in sorted(calendar_sessions)
         if reference_day.isoformat() <= key <= (reference_day + timedelta(days=6)).isoformat()
     ]
-    if upcoming and activity_id is None:
+    if summary_calendar is None and upcoming and activity_id is None:
         activity_summary["calendar_sessions_next_7_days"] = upcoming
-    if start == end:
+    if summary_calendar is None and start == end:
         confirmed_weeks = [store.get("training_week_active"), *reversed(store.get("training_week_history", []))]
         selected_session = next((
             session for plan in confirmed_weeks if plan
@@ -145,6 +159,17 @@ def analyze_period(
             selected_session = calendar_sessions.get(start.isoformat())
         if selected_session:
             activity_summary["selected_day_plan"] = selected_session
+        if review_target := activity_summary.get("review_target"):
+            planned_kind = selected_session["kind"] if selected_session else None
+            if planned_kind == "rest":
+                relation = "По календарю отдых. Garmin записал активность в день отдыха."
+            elif planned_kind is None:
+                relation = "Подтверждённого занятия на этот день нет."
+            elif review_target["kind"] == ("run" if planned_kind in RUN_KINDS else planned_kind):
+                relation = "Вид активности соответствует календарю. Дистанцию и структуру оценивай отдельно."
+            else:
+                relation = "Вид записанной активности отличается от занятия в календаре."
+            review_target["calendar_comparison"] = relation
     if question and activity_id is None:
         month_start = reference_day.replace(day=1)
         month_rows = activities_between(rows, month_start, reference_day)
@@ -153,6 +178,11 @@ def analyze_period(
             "to": reference_day.isoformat(),
             **strength_summary(month_rows),
         }
+
+    milestones = milestones_state(store)
+    runner_plan = plan_context(store.get("runner_plan"), reference_day)
+    if milestones["target"]:
+        runner_plan["confirmed_running_target"] = milestones["target"]
 
     try:
         result = running_coach.analyze(
@@ -167,9 +197,11 @@ def analyze_period(
             question=question,
             conversation=conversation,
             daily_context=daily_coach_context(store, reference_day) if daily else None,
-            runner_plan=plan_context(store.get("runner_plan"), reference_day),
-            training_week=week_context(store.get("training_week_active"), rows, plan_day or reference_day),
+            runner_plan=runner_plan,
+            training_week=week_context(store.get("training_week_active"), rows, plan_day or reference_day)
+            if summary_calendar is None else None,
             tools=tools,
+            milestones_markdown=milestones["markdown"],
             memory_markdown=memory_state(store)["markdown"],
         )
     except IncompleteCoachAnswer:
@@ -217,5 +249,11 @@ def analyze_period(
             status_code=429 if status_code == 429 else 502,
             detail=detail,
         ) from None
+    if summary_calendar is not None:
+        paragraphs = re.split(r"\n[ \t]*\n", result["answer"])
+        result["answer"] = "\n\n".join([
+            daily_plan_paragraph(summary_calendar),
+            *(part for part in paragraphs if part.strip() and not DUPLICATE_DAILY_PLAN.match(part)),
+        ])
     return result
 

@@ -1,15 +1,30 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { ChartLine, Plus } from "lucide-react";
 import MeasurementDashboard from "./bodyMeasurements/MeasurementDashboard";
 import MeasurementForm from "./bodyMeasurements/MeasurementForm";
 import MeasurementJournal from "./bodyMeasurements/MeasurementJournal";
 import useBodyMeasurements from "./bodyMeasurements/useBodyMeasurements";
 
-export default function BodyMeasurements({ account, request }) {
+export default function BodyMeasurements({ account, request, planRevision }) {
+  const [targetWeight, setTargetWeight] = useState(null);
+  const accountId = account?.id;
   const [editor, setEditor] = useState(null);
   const [dashboardOpen, setDashboardOpen] = useState(false);
   const { form, setForm, entries, loading, busy, error, notice, change, save, remove, reset } =
     useBodyMeasurements({ account, request });
+
+  useEffect(() => {
+    if (!accountId || !dashboardOpen) return;
+    const controller = new AbortController();
+    request("/plan", { signal: controller.signal })
+      .then((plan) => {
+        if (!controller.signal.aborted) setTargetWeight(plan.target_weight_kg ?? null);
+      })
+      .catch(() => {
+        if (!controller.signal.aborted) setTargetWeight(null);
+      });
+    return () => controller.abort();
+  }, [accountId, dashboardOpen, planRevision, request]);
 
   function openEditor(entry) {
     if (entry) setForm(entry);
@@ -48,7 +63,7 @@ export default function BodyMeasurements({ account, request }) {
           editing={editor === "edit"} cancel={() => setEditor(null)} />
       ) : (
         <>
-          {dashboardOpen && <MeasurementDashboard key={account.id} entries={entries} loading={loading} error={error} />}
+          {dashboardOpen && <MeasurementDashboard key={account.id} entries={entries} loading={loading} error={error} targetWeight={targetWeight} />}
           <MeasurementJournal entries={entries} loading={loading} error={error} busy={busy} edit={openEditor} remove={remove} />
         </>
       ))}
