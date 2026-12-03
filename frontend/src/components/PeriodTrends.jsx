@@ -42,6 +42,8 @@ function CombinedTooltip({ active, label, payload, showRunning, showStrength, sh
           {metric.label}: {formatMetric(metric.key, point[metric.key])}
         </span>
       ))}
+      {showRunning && point.plannedRunKm > 0 && <div className="text-[#f6c68d]">Бег по плану: {formatMetric("runKm", point.plannedRunKm)}</div>}
+      {showStrength && point.plannedStrength && <div className="text-[#a7b5ff]">Силовая по плану</div>}
       {showCycling && point.cyclingKm != null && <div className="text-[#8de0cc]">Велосипед: {point.cyclingKm.toFixed(1)} км</div>}
       {showStrength && point.strengthCount != null && (
         <span className="combined-tooltip-row flex items-center gap-[6px] [&_i]:w-[7px] [&_i]:h-[7px] [&_i]:rounded-[50%]">
@@ -131,12 +133,23 @@ function MonthChange({ value, previous, type }) {
   );
 }
 
-function PeriodTrends({ data, periodLabel, showRunning, showStrength, showCycling, periodSummary }) {
+function PeriodTrends({ data, periodLabel, showRunning, showStrength, showCycling, periodSummary, plannedSessions = [] }) {
   const isDailyChart = periodLabel.startsWith("Дни ·");
   const days = isDailyChart ? new Map(data.map((point) => [point.label, point])) : null;
   const showStrengthBars = showStrength && isDailyChart;
   const showCyclingBars = showCycling && isDailyChart;
   const showCombinedChart = showRunning || showStrengthBars || showCyclingBars;
+  const planByDate = new Map(plannedSessions.map((session) => [session.date, session]));
+  const chartData = isDailyChart && planByDate.size ? data.map((point) => {
+    const plan = planByDate.get(point.date);
+    return {
+      ...point,
+      plannedRunKm: plan && plan.kind !== "rest" && plan.kind !== "strength" && plan.distance_km > 0 ? plan.distance_km : null,
+      plannedStrength: plan?.kind === "strength" ? 1 : null,
+    };
+  }) : data;
+  const showPlannedRunning = showRunning && isDailyChart && chartData.some((point) => point.plannedRunKm > 0);
+  const showPlannedStrength = showStrengthBars && chartData.some((point) => point.plannedStrength);
   const monthMetrics = [];
   const deloadRanges = getDeloadRanges(isDailyChart ? data : []);
 
@@ -159,7 +172,7 @@ function PeriodTrends({ data, periodLabel, showRunning, showStrength, showCyclin
         <article className="period-trend-card combined-running-chart min-w-0 rounded-[13px] border border-[#36464d] bg-[radial-gradient(ellipse_at_15%_0%,_#efa85f0d,_transparent_42%),_linear-gradient(155deg,_#202b31,_#171f24_90%)] p-3">
           <div className="period-trend-chart [.combined-running-chart_&]:h-[230px] [.combined-running-chart_&]:mt-[3px] w-full h-[120px] mt-1 max-[420px]:h-[110px] max-[420px]:[.combined-running-chart_&]:h-[185px]">
             <ResponsiveContainer width="100%" height="100%">
-              <ComposedChart data={data} margin={{ top: 12, right: 8, left: 2, bottom: 0 }}>
+              <ComposedChart data={chartData} margin={{ top: 12, right: 8, left: 2, bottom: 0 }}>
                 <defs>
                   {runningMetrics.map((metric) => (
                     <linearGradient key={metric.key} id={`combined-fill-${metric.key}`} x1="0" y1="0" x2="0" y2="1">
@@ -185,6 +198,10 @@ function PeriodTrends({ data, periodLabel, showRunning, showStrength, showCyclin
                 {showRunning && (isDailyChart
                   ? <Bar yAxisId="distance" dataKey="runKm" name="Бег, км" fill="#efa85f" radius={[4, 4, 0, 0]} maxBarSize={24} isAnimationActive={false} />
                   : <Area yAxisId="distance" type="monotone" dataKey="runKm" name="Дистанция" stroke="#efa85f" strokeWidth={2.5} fill="url(#combined-fill-runKm)" connectNulls={false} dot={false} activeDot={{ r: 4, strokeWidth: 0 }} isAnimationActive={false} />)}
+                {showPlannedRunning && <Bar yAxisId="distance" dataKey="plannedRunKm" name="Бег по плану"
+                  fill="#efa85f12" stroke="#efa85f66" strokeDasharray="2 2" radius={[4, 4, 0, 0]} maxBarSize={24} isAnimationActive={false} />}
+                {showPlannedStrength && <Bar yAxisId="strength" dataKey="plannedStrength" name="Силовая по плану"
+                  fill="#91a6ff12" stroke="#91a6ff66" strokeDasharray="2 2" radius={[4, 4, 0, 0]} maxBarSize={24} isAnimationActive={false} />}
                 {showCyclingBars && <Bar yAxisId="distance" dataKey="cyclingKm" name="Велосипед, км" fill="#8de0cc" radius={[4, 4, 0, 0]} maxBarSize={24} isAnimationActive={false} />}
                 {showStrengthBars && <Bar yAxisId="strength" dataKey="strengthCount" name="Силовые" fill="#91a6ff" radius={[4, 4, 0, 0]} maxBarSize={24} isAnimationActive={false} />}
                 {showRunning && !isDailyChart && <Line yAxisId="pace" type="monotone" dataKey="pace" name="Темп" stroke="#90a9ff" strokeWidth={2.5} connectNulls={false} dot={false} activeDot={{ r: 4, strokeWidth: 0 }} isAnimationActive={false} />}
@@ -192,6 +209,9 @@ function PeriodTrends({ data, periodLabel, showRunning, showStrength, showCyclin
               </ComposedChart>
             </ResponsiveContainer>
           </div>
+          {(showPlannedRunning || showPlannedStrength) && (
+            <p className="mt-1 text-xs text-slate-400">Пунктирные столбики — план</p>
+          )}
           {deloadRanges.length > 0 && <DeloadLegend />}
         </article>
       )}

@@ -474,7 +474,7 @@ function CalendarPeriodExplorer({
             : showRunning && monthChartMode === "zones" ? (
               <MonthHeartRateZones key={monthChartKey} monthStart={monthStart}
                 calendarDays={monthChartData} demo={publicDemo} onActivityUpdated={onMonthDetailUpdated} />
-            ) : <PeriodTrends data={monthChartData} periodLabel={`Дни · ${monthNames[chartMonth]} ${chartYear}`}
+            ) : <PeriodTrends data={monthChartData} plannedSessions={plannedSessions} periodLabel={`Дни · ${monthNames[chartMonth]} ${chartYear}`}
               showRunning={showRunning} showStrength={showStrength} showCycling={showCycling}
               periodSummary={{
                 distanceKm: monthlySummary?.runKm || 0,

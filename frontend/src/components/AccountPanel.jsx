@@ -1,3 +1,4 @@
+import { copyText } from "../lib/copyText";
 import AdminDatabaseSize from "./AdminDatabaseSize";
 import RecoveryUsers from "./RecoveryUsers";
 import WeatherSettings from "./WeatherSettings";
@@ -6,6 +7,32 @@ import CoachMemorySettings from "./CoachMemory";
 import { version as appVersion } from "../../package.json";
 import { useEffect, useRef, useState } from "react";
 import { Footprints, KeyRound, LogIn, LogOut, Settings2, UserPlus, X } from "lucide-react";
+
+const coachRuleExamples = `- **Короткая сводка.** Сначала покажи план и факт, затем объясни, что это значит для ближайшей вехи. Если нужна корректировка, предложи одну.
+
+- **Прогресс по неделям.** Сравнивай полные недели с понедельника по воскресенье. Текущую показывай отдельно.
+
+- **Оценка формы.** Сравнивай похожие лёгкие пробежки по темпу, пульсу, доступной мощности и моим ощущениям. По одной пробежке не делай вывод о прогрессе.
+
+- **Разбор тренировки.** Отделяй факт конкретной тренировки от итога дня. Если приводишь время в зонах, укажи покрытие записи. В конце добавляй короткий раздел «Что учесть в следующий раз».
+
+- **Правки этапов.** Если я прошу изменить только один этап или месяц, сохрани остальные этапы и факты. Перед сохранением покажи, какие даты и диапазоны изменились.`;
+
+function CoachRuleExamples() {
+  const [status, setStatus] = useState("");
+  return (
+    <div className="mt-3 grid gap-2 border-t border-slate-700 pt-3">
+      <h4 className="font-semibold">Готовые правила для памяти</h4>
+      <p className="text-xs text-slate-400">Скопируй весь блок или отдельные пункты и вставь в «Память консультанта».</p>
+      <textarea aria-label="Примеры правил в Markdown" readOnly rows={7} value={coachRuleExamples}
+        className="w-full min-w-0 resize-y rounded-lg border border-slate-600 bg-[#172229] p-2 text-sm" />
+      <button type="button" className={`${button} w-fit`} onClick={async () => {
+        setStatus(await copyText(coachRuleExamples) ? "Скопировано." : "Выдели и скопируй текст вручную.");
+      }}>Скопировать Markdown</button>
+      {status && <p role="status" className="text-xs text-slate-300">{status}</p>}
+    </div>
+  );
+}
 
 export async function accountRequest(path, options = {}) {
   const response = await fetch(`/api/account${path}`, {
@@ -396,6 +423,7 @@ export default function AccountPanel({ account, onChange, onPlanSaved, weatherLo
                       <li>Просмотр: «Покажи свой Markdown».</li>
                     </ul>
                     <p className="mt-2">Нажми «Запомнить» в карточке, чтобы сохранить заметку. Исправить или очистить записи можно в «Памяти консультанта» выше.</p>
+                    <CoachRuleExamples />
                   </details>
                   <p className="px-1 text-xs text-slate-400">Версия {appVersion}</p>
                 </div>

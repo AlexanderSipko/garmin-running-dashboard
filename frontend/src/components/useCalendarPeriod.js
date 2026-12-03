@@ -132,6 +132,7 @@ export function useCalendarPeriod({ activities, pagePath, publicDemo, plannedSes
       const weekKey = localDateKey(monday);
       return {
         label: String(day),
+        date: localDateKey(date),
         runCount: summary?.runCount || 0,
         runSeconds: summary?.runSeconds || 0,
         weekend: weekday === 0 || weekday === 6,
