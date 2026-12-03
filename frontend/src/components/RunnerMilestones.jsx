@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import postJson from "../lib/coachRequest";
 
-const path = "/api/runner-plan/milestones";
+export const milestonesPath = "/api/runner-plan/milestones";
 const limit = 4800;
 const button = "w-fit rounded-lg border border-slate-600 px-3 py-2 text-sm disabled:opacity-50";
 const example = `## Декабрь–февраль · База
@@ -20,27 +20,24 @@ const example = `## Декабрь–февраль · База
 - Ориентир: отсчитать от подтверждённой даты старта, снизить объём и прийти свежим.
 - Факты: добавлять по дате с источником или пометкой «по ощущениям».`;
 
-const targetFields = [
-  ["start_date", "С даты", "date"],
-  ["end_date", "По дату", "date"],
-  ["weekly_min_km", "Неделя от, км", "number", 500],
-  ["weekly_max_km", "Неделя до, км", "number", 500],
-  ["long_min_km", "Длительная от, км", "number", 200],
-  ["long_max_km", "Длительная до, км", "number", 200],
+const targetGroups = [
+  ["Период", [["start_date", "С даты", "date"], ["end_date", "По дату", "date"]]],
+  ["Объём за неделю, км", [["weekly_min_km", "От", "number", 500], ["weekly_max_km", "До", "number", 500]]],
+  ["Длительная, км", [["long_min_km", "От", "number", 200], ["long_max_km", "До", "number", 200]]],
 ];
+const targetFields = targetGroups.flatMap(([, fields]) => fields);
+
+export function runningTargetText(target) {
+  const date = (value) => value.split("-").reverse().join(".");
+  return `${date(target.start_date)} — ${date(target.end_date)} · неделя ${target.weekly_min_km}–${target.weekly_max_km} км · длительная ${target.long_min_km}–${target.long_max_km} км`;
+}
 
 function TargetSummary({ target }) {
-  return (
-    <p className="rounded-lg bg-slate-950/40 p-2 text-sm text-slate-200">
-      {target.start_date.split("-").reverse().join(".")} — {target.end_date.split("-").reverse().join(".")}
-      {" · неделя "}{target.weekly_min_km}–{target.weekly_max_km} км
-      {" · длительная "}{target.long_min_km}–{target.long_max_km} км
-    </p>
-  );
+  return <p className="rounded-lg bg-slate-950/40 p-2 text-sm text-slate-200">{runningTargetText(target)}</p>;
 }
 
 async function requestMilestones(update, signal) {
-  const response = await fetch(path, update ? {
+  const response = await fetch(milestonesPath, update ? {
     method: "PUT",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(update),
@@ -102,7 +99,7 @@ export default function RunnerMilestones({ proposal, onClose, hasGoal }) {
     setBusy(true);
     setError("");
     try {
-      const result = await postJson(`${path}/proposal`, message ? {
+      const result = await postJson(`${milestonesPath}/proposal`, message ? {
         reply: message,
         previous_answer: Array.from(previousAnswer).slice(0, limit).join(""),
         draft: editing ? draft : undefined,
@@ -156,6 +153,7 @@ export default function RunnerMilestones({ proposal, onClose, hasGoal }) {
       setNotice("Этапы сохранены.");
       setPreviousAnswer("");
       setReply("");
+      window.dispatchEvent(new Event("runner-milestones-saved"));
       onClose?.(true);
     } catch (failure) {
       setError(failure.message);
@@ -172,7 +170,7 @@ export default function RunnerMilestones({ proposal, onClose, hasGoal }) {
   }
 
   return (
-    <section className="grid min-w-0 gap-3 rounded-xl border border-slate-700 bg-[#202b37] p-3">
+    <section id={proposal ? undefined : "runner-milestones-settings"} className="scroll-mt-24 grid min-w-0 gap-3 rounded-xl border border-slate-700 bg-[#202b37] p-3">
       <h4 className="text-sm font-semibold">Этапы до цели</h4>
       {editing ? (
         <>
@@ -182,20 +180,26 @@ export default function RunnerMilestones({ proposal, onClose, hasGoal }) {
           <p className={used > limit ? "text-xs text-rose-300" : "text-xs text-slate-400"}>{used} / {limit} символов</p>
           {(!proposal || target !== undefined) && (
             <fieldset className="grid gap-2 rounded-lg border border-slate-600 p-2" disabled={busy}>
-              <legend className="px-1 text-sm font-semibold">Ориентир для ближайших недель</legend>
+              <legend className="px-1 text-sm font-semibold">Ориентир прогресса</legend>
               {target ? (
                 <>
-                  <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
-                    {targetFields.map(([key, label, type, max]) => (
-                      <label key={key} className="grid min-w-0 gap-1 text-xs text-slate-300">
-                        {label}
-                        <input className="w-full min-w-0 rounded-lg border border-slate-600 bg-slate-950 p-2"
-                          type={type} min={max ? 0.1 : undefined} max={max} step={max ? 0.1 : undefined}
-                          value={target[key] ?? ""} onChange={(event) => {
-                            const value = event.target.value;
-                            setTarget({ ...target, [key]: max && value !== "" ? Number(value) : value });
-                          }} />
-                      </label>
+                  <div className="grid min-w-0 gap-3 lg:grid-cols-3">
+                    {targetGroups.map(([group, fields]) => (
+                      <fieldset key={group} className="grid min-w-0 grid-cols-2 gap-2">
+                        <legend className="mb-1 text-xs font-semibold text-slate-200">{group}</legend>
+                        {fields.map(([key, label, type, max]) => (
+                          <label key={key} className="grid min-w-0 gap-1 text-xs text-slate-300">
+                            {label}
+                            <input aria-label={`${group}: ${label}`}
+                              className="w-full min-w-0 rounded-lg border border-slate-600 bg-slate-950 px-1.5 py-2 text-xs sm:px-2 sm:text-sm"
+                              type={type} min={max ? 0.1 : undefined} max={max} step={max ? 0.1 : undefined}
+                              value={target[key] ?? ""} onChange={(event) => {
+                                const value = event.target.value;
+                                setTarget({ ...target, [key]: max && value !== "" ? Number(value) : value });
+                              }} />
+                          </label>
+                        ))}
+                      </fieldset>
                     ))}
                   </div>
                   <button type="button" className={button} onClick={() => setTarget(null)}>Убрать ориентир</button>

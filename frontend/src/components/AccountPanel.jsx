@@ -191,7 +191,7 @@ export default function AccountPanel({ account, onChange, onPlanSaved, weatherLo
 
   const dialog = useRef(null);
   const settingsDialog = useRef(null);
-  const settingsOpen = Boolean(account && mode === "settings");
+  const settingsOpen = Boolean(account && (mode === "settings" || mode === "milestone-settings"));
   const registering = mode === "register";
   const requestingReset = mode === "forgot-password";
   const resetting = mode === "reset-password";
@@ -225,6 +225,16 @@ export default function AccountPanel({ account, onChange, onPlanSaved, weatherLo
     setMode(next);
     setShowUsers(false);
   }
+
+  useEffect(() => {
+    if (!account) return;
+    function openMilestones(event) {
+      event.preventDefault();
+      open("milestone-settings");
+    }
+    window.addEventListener("open-runner-milestones", openMilestones);
+    return () => window.removeEventListener("open-runner-milestones", openMilestones);
+  }, [account]);
 
   async function submit(event) {
     event?.preventDefault();
@@ -375,7 +385,7 @@ export default function AccountPanel({ account, onChange, onPlanSaved, weatherLo
                       <WeatherSettings key={account.id} location={weatherLocation} request={accountRequest} onChange={onWeatherChange} />
                     </div>
                   </details>
-                  <RunnerPlanForm key={account.id} request={accountRequest} onSaved={onPlanSaved} />
+                  <RunnerPlanForm key={account.id} request={accountRequest} onSaved={onPlanSaved} focusMilestones={mode === "milestone-settings"} />
                   <CoachMemorySettings key={`memory-${account.id}`} />
                   <details className="rounded-xl border border-[#415157] p-3 text-sm text-slate-300">
                     <summary className="cursor-pointer font-semibold">Как общаться с консультантом</summary>

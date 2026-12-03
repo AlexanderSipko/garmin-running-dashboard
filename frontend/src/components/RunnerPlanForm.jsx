@@ -57,7 +57,7 @@ function ZoneFields({ title, description, prefix, unit, min, max, plan, setPlan 
   );
 }
 
-export default function RunnerPlanForm({ request, onSaved }) {
+export default function RunnerPlanForm({ request, onSaved, focusMilestones }) {
   const [plan, setPlan] = useState(null);
   const [savedPlan, setSavedPlan] = useState(null);
   const [busy, setBusy] = useState(false);
@@ -76,6 +76,15 @@ export default function RunnerPlanForm({ request, onSaved }) {
       });
     return () => controller.abort();
   }, [request]);
+
+  const planLoaded = Boolean(plan);
+  useEffect(() => {
+    if (!focusMilestones || !planLoaded) return;
+    const frame = requestAnimationFrame(() => {
+      document.getElementById("runner-milestones-settings")?.scrollIntoView({ block: "start" });
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [focusMilestones, planLoaded]);
 
   async function save(event) {
     event.preventDefault();

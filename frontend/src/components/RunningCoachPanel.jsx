@@ -6,7 +6,7 @@ import { requestWeek } from "./PlannedSessionEditor";
 import CoachDisclosure from "./CoachDisclosure";
 import CoachSessionProposal from "./CoachSessionProposal";
 import { CoachMemoryProposal } from "./CoachMemory";
-import RunnerMilestones from "./RunnerMilestones";
+import RunnerMilestones, { milestonesPath, runningTargetText } from "./RunnerMilestones";
 import TrainingWeekPanel from "./TrainingWeekPanel";
 import useRunningCoach from "../hooks/useRunningCoach";
 
@@ -26,6 +26,30 @@ function Consultation({ active, focusDay, label, period, periodStart, periodEnd,
   const coach = useRunningCoach({ period, periodStart, periodEnd, syncedAt, focusDay, active, trainingWeekId });
   const ready = coach.statusChecked && coach.configured && !coach.unavailable;
   const busy = coach.loadingSummary || coach.sending;
+
+  const [runningTarget, setRunningTarget] = useState(null);
+
+  useEffect(() => {
+    if (!active) return;
+    let controller;
+    function loadTarget() {
+      controller?.abort();
+      const current = new AbortController();
+      controller = current;
+      fetch(milestonesPath, { signal: current.signal })
+        .then((response) => response.ok ? response.json() : null)
+        .then((result) => {
+          if (!current.signal.aborted) setRunningTarget(result?.target ?? null);
+        })
+        .catch(() => {});
+    }
+    loadTarget();
+    window.addEventListener("runner-milestones-saved", loadTarget);
+    return () => {
+      controller?.abort();
+      window.removeEventListener("runner-milestones-saved", loadTarget);
+    };
+  }, [active]);
 
   function submit(event) {
     event.preventDefault();
@@ -84,6 +108,13 @@ function Consultation({ active, focusDay, label, period, periodStart, periodEnd,
           {coach.summary ? "Обновить сводку" : "Получить сводку"}
         </button>
       </CoachDisclosure>
+      {runningTarget && <a href="#runner-milestones-settings"
+        onClick={(event) => {
+          if (!window.dispatchEvent(new Event("open-runner-milestones", { cancelable: true }))) event.preventDefault();
+        }}
+        className="w-fit text-xs leading-relaxed text-slate-400 hover:text-slate-200 hover:underline focus-visible:underline">
+        Ориентир прогресса · {runningTargetText(runningTarget)}
+      </a>}
       <CoachDisclosure storageKey={`coach-section:${viewScope}:week`} title="План тренировок">
         <TrainingWeekPanel key={weekRefresh} active={active} today={focusDay} syncedAt={syncedAt} calendarPlanVersion={calendarPlanVersion}
         disabled={busy} onPlanVersion={setTrainingWeekId} onPlanChanged={onTrainingWeekChanged}
