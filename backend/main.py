@@ -193,7 +193,8 @@ async def verify_key(provider: str, key: str, preset: str | None = None) -> None
         raise HTTPException(502, detail) from None
 
 
-app = FastAPI(title="Garmin Running Dashboard")
+# Vercel provides its own telemetry. Its current logger is incompatible with FastAPI's native logging.
+app = FastAPI(title="Garmin Running Dashboard", telemetry={"logs": False})
 accounts, current_account = account_routes(database, verify_key)
 app.include_router(accounts)
 app.add_exception_handler(RequestValidationError, validation_error)
