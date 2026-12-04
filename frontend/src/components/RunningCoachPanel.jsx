@@ -146,7 +146,7 @@ function Consultation({ active, focusDay, label, period, periodStart, periodEnd,
       {memorySaved && <p role="status" className="text-xs text-emerald-300">Сохранено в памяти консультанта.</p>}
       <div className="grid gap-2">
         <form className="grid grid-cols-[minmax(0,1fr)_40px] gap-2" onSubmit={submit}>
-          <input aria-label="Самочувствие или вопрос консультанту" className="min-w-0 rounded-lg border border-[#415157] bg-[#172229] px-3 py-2 text-sm"
+          <input aria-label="Самочувствие или вопрос консультанту" className="min-w-0 rounded-lg border border-[#415157] bg-[#172229] px-3 py-2 text-sm [@media(pointer:coarse)]:text-[16px]"
             value={question} onChange={(event) => setQuestion(event.target.value)} maxLength={1200}
             placeholder="Как себя чувствуешь? Или задай вопрос" />
           <button aria-label="Отправить вопрос" type="submit" disabled={!ready || busy || coach.historyLoading || !question.trim()}
