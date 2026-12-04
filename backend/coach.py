@@ -244,6 +244,12 @@ class RunningCoach:
                 "Указывай покрытие записи. Средняя мощность не показывает время в зонах."
             )
 
+        if self.provider == "openai" and self.client.session_enabled:
+            messages[0]["content"] += (
+                " В цепочке могут быть старые снимки Garmin и календаря. "
+                "Для факта и плана используй последнюю переданную сводку периода."
+            )
+
         if conversation:
             messages.extend(
                 {

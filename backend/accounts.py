@@ -219,6 +219,7 @@ def account_routes(database, verify_key):
         return {
             "id": user_id, "email": email, "garmin": bool(garmin), "ai": bool(openai if provider == "openai" else ai),
             "gigachat": bool(ai), "openai": bool(openai), "coach_provider": provider,
+            "openai_session_enabled": bool(database.read(user_id).get("openai_session_epoch")),
             "coach_model_preset": preset, "gigachat_model": GIGACHAT_PRESETS[DEFAULT_GIGACHAT_PRESET],
             "gigachat_presets": GIGACHAT_PRESETS,
             "recovery_admin": recovery_admin,
@@ -242,6 +243,30 @@ def account_routes(database, verify_key):
         database.update(user_id, update)
         return body
 
+    @router.put("/openai-session")
+    def save_openai_session(request: Request, enabled: bool = Body(embed=True)):
+        user_id, _ = current(request)
+
+        def update(store):
+            if bool(store.get("openai_session_epoch")) == enabled:
+                return
+            if enabled:
+                store["openai_session_epoch"] = secrets.token_hex(16)
+            else:
+                store.pop("openai_session_epoch", None)
+            store.pop("openai_chat_chain", None)
+
+        database.update(user_id, update)
+        return {"openai_session_enabled": enabled}
+
+    def reset_openai_chain(user_id):
+        def update(store):
+            store.pop("openai_chat_chain", None)
+            if store.get("openai_session_epoch"):
+                store["openai_session_epoch"] = secrets.token_hex(16)
+
+        database.update(user_id, update)
+
     @router.put("/coach-provider")
     def choose_coach_provider(request: Request, provider: str = Body(embed=True)):
         provider = normalize_coach_preset(provider)
@@ -249,6 +274,7 @@ def account_routes(database, verify_key):
             raise HTTPException(422, "Неизвестная модель консультанта.")
         user_id, _ = current(request)
         database.save_coach_setting(user_id, "provider", provider)
+        reset_openai_chain(user_id)
         return status(request)
 
     @router.put("/keys/{provider}")
@@ -258,6 +284,7 @@ def account_routes(database, verify_key):
         encrypted = cipher().encrypt(value.encode()).decode() if value else None
         if provider == "openai":
             database.save_coach_setting(user_id, "openai_key", encrypted)
+            reset_openai_chain(user_id)
         else:
             database.save_key(user_id, provider, encrypted)
         return {"configured": bool(value)}

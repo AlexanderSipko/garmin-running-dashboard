@@ -178,6 +178,20 @@ function CoachProviderSetting({ account, onChange, onPlanSaved }) {
     }
   }
 
+  async function toggleOpenAISession(event) {
+    const enabled = event.target.checked;
+    setBusy(true);
+    setError("");
+    try {
+      const updated = await accountRequest("/openai-session", { method: "PUT", body: JSON.stringify({ enabled }) });
+      onChange((current) => ({ ...current, ...updated }));
+    } catch (failure) {
+      setError(failure.message);
+    } finally {
+      setBusy(false);
+    }
+  }
+
   function keyChanged(provider, configured) {
     onChange((previous) => ({
       ...previous, [provider]: configured,
@@ -202,6 +216,18 @@ function CoachProviderSetting({ account, onChange, onPlanSaved }) {
       {(account.gigachat ?? account.ai) && <GigachatBalance />}
       <KeySetting provider="openai" label="Ключ OpenAI API" configured={account.openai}
         onChange={(configured) => keyChanged("openai", configured)} />
+      {account.openai && selected.startsWith("openai-") && (
+        <label className="flex items-start gap-2 rounded-xl border border-slate-700 p-3 text-sm">
+          <input type="checkbox" className="mt-1 accent-[#ffc988]" checked={Boolean(account.openai_session_enabled)}
+            disabled={busy} onChange={toggleOpenAISession} />
+          <span className="grid gap-1">
+            Использовать ID сессии OpenAI
+            <span className="text-xs text-slate-400">
+              Эксперимент для чата. OpenAI сохраняет ответы цепочки. Можно выключить в любой момент.
+            </span>
+          </span>
+        </label>
+      )}
       {account.openai && <a href="https://platform.openai.com/usage" target="_blank" rel="noreferrer"
         className="w-fit px-1 text-xs text-[#ffc988] underline">Расход и бюджет в OpenAI</a>}
     </>

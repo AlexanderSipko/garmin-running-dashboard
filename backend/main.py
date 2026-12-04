@@ -253,16 +253,20 @@ def analyze_period(
     *,
     include_chat_history: bool = True,
     milestone_dialog: dict | None = None,
+    openai_chain: dict | None = None,
 ) -> dict[str, Any]:
     coach = None
 
     def request_coach():
         nonlocal coach
         coach = personal_coach()
+        if openai_chain is not None and coach.provider == "openai":
+            coach.client.session_enabled = True
+            coach.client.previous_response_id = openai_chain.get("previous_id")
         return coach
 
     try:
-        return run_period_analysis(
+        result = run_period_analysis(
             start,
             end,
             previous_start,
@@ -280,6 +284,10 @@ def analyze_period(
             read_store=read_store,
             account_coach_tools=account_coach_tools,
         )
+        if openai_chain is not None and coach is not None and coach.provider == "openai":
+            openai_chain["response_id"] = coach.client.response_id
+            openai_chain["continued"] = coach.client.used_previous_response
+        return result
     finally:
         if coach is not None and coach.usage["total_tokens"]:
             today = date.today()
@@ -806,6 +814,17 @@ def coach_chat_history(day: date | None = None, before: date | None = None) -> d
     return chat_history_page(messages, day, before)
 
 
+def openai_chat_signature(store: dict, day: date) -> str:
+    week = store.get("training_week_active") or {}
+    version = [
+        COACH_CONTEXT_VERSION, store.get("openai_session_epoch"), day.isoformat(),
+        store.get("coach_history_revision", 0), memory_state(store)["revision"],
+        milestones_state(store)["revision"], store.get("runner_plan"),
+        week.get("id"), week.get("revision", 0), store.get("calendar_plan_revision", 0),
+    ]
+    return hashlib.sha256(json.dumps(version, sort_keys=True).encode()).hexdigest()
+
+
 @app.post("/api/coach/chat")
 def coach_chat(request: CoachChatRequest) -> dict[str, Any]:
     asked_at = datetime.now(timezone.utc).isoformat()
@@ -837,6 +856,24 @@ def coach_chat(request: CoachChatRequest) -> dict[str, Any]:
         if activity_day is None:
             raise HTTPException(404, "Тренировка отсутствует в загруженной истории Garmin.")
 
+    chain = None
+    if request.activity_id is None and store.get("openai_session_epoch"):
+        saved_chain = store.get("openai_chat_chain") or {}
+        history = store.get("coach_chat_history") or []
+        previous_exchange = history[-1].get("exchange_id") if history else None
+        signature = openai_chat_signature(store, today)
+        resumable = (
+            saved_chain.get("signature") == signature
+            and saved_chain.get("exchange_id") == previous_exchange
+            and saved_chain.get("turns", 0) < 6
+        )
+        chain = {
+            "signature": signature,
+            "previous_exchange": previous_exchange,
+            "previous_id": saved_chain.get("response_id") if resumable else None,
+            "turns": saved_chain.get("turns", 0) if resumable else 0,
+        }
+
     move_reply = plan_move_reply(question, active_plan, activities, today) if not activity_day else None
     if move_reply is not None or (not activity_day and is_plan_request(question) and active_plan and active_plan["sessions"][-1]["date"] >= today.isoformat()):
         result = {
@@ -856,9 +893,12 @@ def coach_chat(request: CoachChatRequest) -> dict[str, Any]:
             plan_day=today,
             store=store,
             activity_id=request.activity_id,
+            openai_chain=chain,
         )
         if not activity_day and active_plan and TRAINING_TABLE.search(result["answer"]) and not (result.get("training_session") or result.get("training_week_proposal")):
             result["answer"] = confirmed_plan_reply(active_plan, activities, today)
+            if chain is not None:
+                chain.pop("response_id", None)
 
     focus_day = (activity_day or request.focus_date or request.start_date).isoformat()
     exchange_dates = {"focus_date": focus_day, "sent_day": today.isoformat(), "exchange_id": uuid4().hex}
@@ -875,6 +915,18 @@ def coach_chat(request: CoachChatRequest) -> dict[str, Any]:
 
     def save_turns(store: dict[str, Any]) -> None:
         history = store.get("coach_chat_history", [])
+        previous_exchange = history[-1].get("exchange_id") if history else None
+        if (
+            chain and chain.get("response_id")
+            and chain["previous_exchange"] == previous_exchange
+            and chain["signature"] == openai_chat_signature(store, today)
+        ):
+            store["openai_chat_chain"] = {
+                "response_id": chain["response_id"],
+                "exchange_id": exchange_dates["exchange_id"],
+                "signature": chain["signature"],
+                "turns": chain["turns"] + 1 if chain.get("continued") else 1,
+            }
         history.extend(messages)
         store["coach_chat_history"] = history[-COACH_CHAT_TURNS:]
         if analysis is not None:
@@ -891,6 +943,7 @@ def delete_coach_exchange(exchange_id: str):
         remaining = [row for row in history if row.get("exchange_id") != exchange_id]
         if len(remaining) != len(history):
             store["coach_chat_history"] = remaining
+            store.pop("openai_chat_chain", None)
             store["coach_history_revision"] = store.get("coach_history_revision", 0) + 1
             store.pop("coach_daily", None)
 

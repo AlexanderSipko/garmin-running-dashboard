@@ -19,6 +19,7 @@ def prepare_chat_history(store: dict, today: date) -> None:
     messages = recent_chat_messages(history, today)
     if len(messages) != len(history):
         store.pop("coach_daily", None)
+        store.pop("openai_chat_chain", None)
         store["coach_history_revision"] = store.get("coach_history_revision", 0) + 1
     exchange_id = None
     for message in messages:
