@@ -35,6 +35,7 @@ class Credentials(EmailInput, PasswordInput):
     pass
 
 
+
 class ResetPassword(PasswordInput):
     token: str = Field(pattern=r"^[A-Za-z0-9_-]{43}$")
 
