@@ -77,7 +77,7 @@ export default function DemoLanding() {
           ))}
         </div>
       </section>
-      <section className="demo-landing-wrap demo-landing-end" aria-label="Попробовать Garmin Trainer">
+      <section className="demo-landing-wrap demo-landing-end" aria-label="Попробовать S - Running">
         <div>
           <h2>Открой демо и выбери тренировку</h2>
           <p>Полистай календарь, открой месячные графики и посмотри детали пробежек.</p>
