@@ -235,17 +235,17 @@ export default function TrainingWeekPanel({
   );
 
   return (
-    <section className="grid gap-3 rounded-xl border border-[#415157] bg-[#172229] p-3" aria-label="План недели">
+    <section className="grid gap-3 rounded-xl border border-[#415157] bg-[#172229] p-3" aria-label="План тренировок">
       <header className="flex flex-wrap items-center justify-between gap-2">
         <div>
           <h3 className="flex items-center gap-2 text-sm font-bold text-[#f3bc7f]">
-            <CalendarDays size={16} aria-hidden="true" /> План недели
+            <CalendarDays size={16} aria-hidden="true" /> План тренировок
           </h3>
           {planDates && <p className="mt-0.5 pl-6 text-xs text-slate-400">{planDates}</p>}
         </div>
         {plan && <span className={`rounded-full px-2.5 py-1 text-xs font-medium ${draft || plan.expired
           ? "bg-[#28383e] text-slate-200" : "bg-[#24413c] text-[#b5e6d8]"}`}>
-          {draft ? "Предложение" : plan.expired ? "Неделя завершилась" : "Подтверждён"}
+          {draft ? "Предложение" : plan.expired ? "План завершился" : "Подтверждён"}
         </span>}
       </header>
 
@@ -255,16 +255,25 @@ export default function TrainingWeekPanel({
       </p>}
 
       {plan && <>
-        <div className="flex flex-wrap items-baseline gap-x-4 gap-y-1 rounded-lg bg-[#202e35] px-2.5 py-2 text-xs text-slate-300">
-          <span>План <b className="ml-1 text-[#c2cfff]">{distanceFormat.format(plan.planned_km)} км</b></span>
-          {!draft && (
-            <>
-              <span>Факт <b className="ml-1 text-[#f3bc7f]">{distanceFormat.format(plan.actual_run_km)} км</b>
-                {plan.planned_to_date_km > 0 && <span className="ml-1">из {distanceFormat.format(plan.planned_to_date_km)} км к сегодня</span>}
-              </span>
-              <span>{plan.matched_sessions} из {plan.planned_sessions} занятий</span>
-            </>
+        <div className="grid gap-1.5 rounded-lg bg-[#202e35] px-2.5 py-2 text-xs text-slate-300">
+          {!draft && plan.calendar_week && (
+            <p>
+              <b>Эта неделя · {dateRangeFormat.formatRange(
+                new Date(plan.calendar_week.start_date + "T12:00:00"),
+                new Date(plan.calendar_week.through_date + "T12:00:00"),
+              )}</b>
+              {" · факт "}<b className="text-[#f3bc7f]">{distanceFormat.format(plan.calendar_week.actual_run_km)} км</b>
+              {" · по плану "}<b className="text-[#c2cfff]">{distanceFormat.format(plan.calendar_week.planned_km)} км</b>
+            </p>
           )}
+          <p className={!draft && plan.calendar_week ? "text-slate-400" : undefined}>
+            {draft ? "Черновик" : "Весь план"} · {planDates} · {distanceFormat.format(plan.planned_km)} км запланировано
+            {!draft && <>
+              {" · к сегодня факт "}<b className="text-[#f3bc7f]">{distanceFormat.format(plan.actual_run_km)} км</b>
+              {" · по плану к сегодня "}<b className="text-[#c2cfff]">{distanceFormat.format(plan.planned_to_date_km)} км</b>
+              {" · "}{plan.matched_sessions} из {plan.planned_sessions} занятий выполнено
+            </>}
+          </p>
         </div>
         {plan.rationale && <p className="text-xs leading-relaxed text-slate-300">{plan.rationale}</p>}
         {!draft && state?.synced_at && (

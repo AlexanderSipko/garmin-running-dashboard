@@ -142,6 +142,27 @@ def build_week_draft(
     return {"rationale": reason, "sessions": sessions, "lighter": lighter, "marked_deload": marked_deload}
 
 
+def calendar_week_totals(sessions, activities: list[dict], today: date) -> dict | None:
+    start = monday_of(today)
+    end = start + timedelta(days=6)
+    week_sessions = [session for session in sessions if start.isoformat() <= session["date"] <= end.isoformat()]
+    if not week_sessions:
+        return None
+    return {
+        "start_date": start.isoformat(),
+        "through_date": today.isoformat(),
+        "planned_km": round(sum(
+            session.get("distance_km") or 0 for session in week_sessions
+            if session["date"] <= today.isoformat()
+        ), 1),
+        "actual_run_km": round(sum(
+            float(row.get("distance_meters") or 0) for row in activities
+            if (day := parse_date(row.get("start_time"))) is not None
+            and start <= day <= today and activity_kind(row) == "run"
+        ) / 1000, 1),
+    }
+
+
 def week_progress(plan: dict, activities: list[dict], today: date) -> dict:
     sessions = plan["sessions"]
     first = date.fromisoformat(sessions[0]["date"])
@@ -197,6 +218,7 @@ def week_progress(plan: dict, activities: list[dict], today: date) -> dict:
         "planned_km": round(sum(day.get("distance_km") or 0 for day in sessions), 1),
         "actual_run_km": round(actual_run_km, 1),
         "planned_to_date_km": round(planned_to_date_km, 1),
+        "calendar_week": calendar_week_totals(sessions, activities, today),
         "matched_sessions": sum(day["status"] == "matched" for day in tracked),
         "planned_sessions": sum(day["kind"] != "rest" for day in sessions),
         "expired": today > last,
@@ -404,6 +426,7 @@ def daily_plan_context(store: dict, activities: list[dict], day: date) -> dict:
         "today_session": summary(calendar.get(day_key)),
         "next_session": summary(next_session),
         "plan_totals": totals,
+        "calendar_week": calendar_week_totals(calendar.values(), activities, day),
         "today_run_km": round(sum(
             float(row.get("distance_meters") or 0)
             for row in activities
@@ -435,12 +458,18 @@ def daily_plan_paragraph(context: dict) -> str:
              else f"ПЛАН И ФАКТ. {day}: подтверждённого занятия в календаре нет."]
     if context["today_run_km"]:
         parts.append(f"Garmin записал {km(context['today_run_km'])} бега за день.")
+    week = context.get("calendar_week")
+    if week:
+        start = date_label(week["start_date"])
+        parts.append(
+            f"Календарная неделя с {start} по {day}: факт {km(week['actual_run_km'])}, "
+            f"по плану {km(week['planned_km'])}."
+        )
     totals = context["plan_totals"]
     if totals is not None:
         start, end = date_label(totals["start_date"]), date_label(totals["end_date"])
         parts.append(
-            f"План {start} — {end}: к {day} записано {km(totals['actual_run_km'])} "
-            f"при {km(totals['planned_to_date_km'])} по плану."
+            f"Весь план, {start} — {end}: запланировано {km(totals['planned_km'])}."
         )
     next_session = context["next_session"]
     if next_session:
