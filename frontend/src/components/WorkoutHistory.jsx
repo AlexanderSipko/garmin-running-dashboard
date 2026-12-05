@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useMemo, useRef, useState } from "react";
 import { ArrowUpRight, Bike, ChevronDown, Copy, Dumbbell, Footprints } from "lucide-react";
 import { getActivityCategory, getActivityDate } from "../lib/calendarAnalytics";
 import { fmtDuration } from "../lib/format";
@@ -7,6 +7,7 @@ import { DemoActivityReview } from "./DemoConsultation";
 import ActivityCoachAnalysis from "./ActivityCoachAnalysis";
 import RefreshActivityButton from "./RefreshActivityButton";
 import RunningCoachPanel from "./RunningCoachPanel";
+import WorkoutComparison from "./WorkoutComparison";
 import { copyText } from "../lib/copyText";
 import { dayPath } from "../lib/dashboardRoutes";
 
@@ -66,16 +67,29 @@ export default function WorkoutHistory({ activities, loading, error, demo, onAct
   const [limit, setLimit] = useState(pageSize);
   const [expanded, setExpanded] = useState(null);
   const [chatActivity, setChatActivity] = useState(null);
+  const [selecting, setSelecting] = useState(false);
+  const [selectedKeys, setSelectedKeys] = useState([]);
+  const comparison = useRef(null);
   const rows = useMemo(() => activities.flatMap((activity, index) => {
     const category = getActivityCategory(activity);
     const date = getActivityDate(activity);
     if (!category || !Number.isFinite(date.getTime())) return [];
-    return [{ activity, category, date, key: activity.id ?? index }];
+    return [{ activity, category, date, key: activity.id == null ? `row-${index}` : `activity-${activity.id}` }];
   }).sort((first, second) => String(second.activity.start_time).localeCompare(String(first.activity.start_time))), [activities]);
   const years = Array.from(new Set(rows.map(({ date }) => date.getFullYear())));
   const visible = rows.filter(({ category, date }) => (filter === "all" || category === filter)
     && (year === "all" || String(date.getFullYear()) === year));
   const reviewDate = chatActivity ? getActivityDate(chatActivity) : new Date();
+  const selected = selectedKeys.map((key) => rows.find((row) => row.key === key)).filter(Boolean);
+  const comparisonCategory = selected[0]?.category;
+
+  function toggleSelection(row) {
+    if (selected.some(({ key }) => key === row.key)) {
+      setSelectedKeys(selected.filter(({ key }) => key !== row.key).map(({ key }) => key));
+    } else if (selected.length < 4 && (!comparisonCategory || comparisonCategory === row.category)) {
+      setSelectedKeys([...selected.map(({ key }) => key), row.key]);
+    }
+  }
 
   function setView(update, value) {
     update(value);
@@ -97,40 +111,66 @@ export default function WorkoutHistory({ activities, loading, error, demo, onAct
           <option value="all">Все годы</option>
           {years.map((value) => <option key={value}>{value}</option>)}
         </select>
+        <button type="button" className={control} aria-pressed={selecting} onClick={() => {
+          setSelecting(!selecting);
+          setExpanded(null);
+          if (selecting) setSelectedKeys([]);
+        }}>{selecting ? "Отменить выбор" : "Сравнить тренировки"}</button>
       </div>
+      {selecting && <div className="sticky top-0 z-10 flex flex-wrap items-center gap-2 rounded-xl border border-[#415157] bg-[#202c31] p-2 text-sm">
+        <span className="mr-auto px-1" role="status">Выбрано {selected.length} из 4
+          {comparisonCategory && ` · ${filters.find(([value]) => value === comparisonCategory)[1]}`}
+        </span>
+        <button type="button" className={control} disabled={!selected.length} onClick={() => setSelectedKeys([])}>Сбросить</button>
+        <button type="button" className={`${control} text-[#ffc988] disabled:opacity-50`} aria-haspopup="dialog"
+          disabled={selected.length < 2} onClick={() => comparison.current.showModal()}>Сравнить</button>
+      </div>}
       {loading && <p role="status" className="text-sm text-slate-300">Загружаю тренировки…</p>}
       {error && <p role="alert" className="text-sm text-rose-300">{error}</p>}
       {!loading && !error && !visible.length && <p className="text-sm text-slate-300">За выбранный период тренировок нет.</p>}
       <ul className="grid gap-2">
-        {visible.slice(0, limit).map(({ activity, category, date, key }) => {
+        {visible.slice(0, limit).map((row) => {
+          const { activity, category, date, key } = row;
           const strength = category === "strength";
           const cycling = category === "cycling";
           const Icon = strength ? Dumbbell : cycling ? Bike : Footprints;
           const open = expanded === key;
           const duration = activity.moving_duration_seconds || activity.duration_seconds;
+          const checked = selected.some((item) => item.key === key);
+          const unavailable = !checked && (selected.length >= 4 || (comparisonCategory && comparisonCategory !== category));
+          const name = activity.name || (strength ? "Силовая" : cycling ? "Велосипед" : "Пробежка");
+          const content = <>
+            <Icon size={19} aria-hidden="true" className={strength ? "shrink-0 text-[#b7c4ff]" : cycling ? "shrink-0 text-[#8de0cc]" : "shrink-0 text-[#ffc988]"} />
+            <span className="grid min-w-0 flex-1 gap-0.5">
+              <b className="break-words">{name}</b>
+              <small className="text-sm text-slate-400">
+                {dateFormat.format(date)}
+                {strength ? (duration > 0 && ` · ${fmtDuration(duration)}`)
+                  : (activity.distance_meters > 0 && ` · ${kmFormat.format(activity.distance_meters / 1000)} км`)}
+                {category === "running" && activity.running_power && ` · ${activity.running_power.average_watts} Вт ср.`}
+              </small>
+            </span>
+          </>;
+          const rowClass = "flex w-full items-center gap-3 rounded-xl px-4 py-3 text-left";
           return (
-            <li key={key} className="rounded-xl border border-[#344650] bg-[#1b282e]">
-              <button type="button" aria-expanded={open} onClick={() => setExpanded(open ? null : key)}
-                className="flex w-full items-center gap-3 rounded-xl px-4 py-3 text-left hover:bg-[#23343c]">
-                <Icon size={19} aria-hidden="true" className={strength ? "shrink-0 text-[#b7c4ff]" : cycling ? "shrink-0 text-[#8de0cc]" : "shrink-0 text-[#ffc988]"} />
-                <span className="grid min-w-0 flex-1 gap-0.5">
-                  <b className="break-words">{activity.name || (strength ? "Силовая" : cycling ? "Велосипед" : "Пробежка")}</b>
-                  <small className="text-sm text-slate-400">
-                    {dateFormat.format(date)}
-                    {strength ? (duration > 0 && ` · ${fmtDuration(duration)}`)
-                      : (activity.distance_meters > 0 && ` · ${kmFormat.format(activity.distance_meters / 1000)} км`)}
-                    {category === "running" && activity.running_power && ` · ${activity.running_power.average_watts} Вт ср.`}
-                  </small>
-                </span>
+            <li key={key} className={`rounded-xl border bg-[#1b282e] ${checked ? "border-[#bf955f]" : "border-[#344650]"}`}>
+              {selecting ? <label className={`${rowClass} ${unavailable ? "opacity-50" : "cursor-pointer hover:bg-[#23343c]"}`}>
+                <input type="checkbox" checked={checked} disabled={unavailable} onChange={() => toggleSelection(row)}
+                  className="size-5 shrink-0 accent-[#ffc988]" />
+                {content}
+              </label> : <button type="button" aria-expanded={open} onClick={() => setExpanded(open ? null : key)}
+                className={`${rowClass} hover:bg-[#23343c]`}>
+                {content}
                 <ChevronDown size={17} aria-hidden="true" className={open ? "shrink-0 rotate-180" : "shrink-0"} />
-              </button>
-              {open && <Description activity={activity} strength={strength} demo={demo} onActivityUpdated={onActivityUpdated}
+              </button>}
+              {!selecting && open && <Description activity={activity} strength={strength} demo={demo} onActivityUpdated={onActivityUpdated}
                 onOpenChat={coachEnabled ? setChatActivity : undefined} coachModelLabel={coachModelLabel} />}
             </li>
           );
         })}
       </ul>
       {visible.length > limit && <button type="button" className={`${control} w-fit`} onClick={() => setLimit((value) => value + pageSize)}>Показать ещё</button>}
+      <WorkoutComparison dialog={comparison} workouts={selected} onRemove={toggleSelection} />
       {coachEnabled && <RunningCoachPanel key={planRevision} chatActivity={chatActivity} onClose={() => setChatActivity(null)}
         showOpenButtons={false} modelLabel={coachModelLabel} viewScope={viewScope} period="day"
         periodStart={reviewDate} periodEnd={reviewDate} label={dateFormat.format(reviewDate)} syncedAt={syncedAt}
