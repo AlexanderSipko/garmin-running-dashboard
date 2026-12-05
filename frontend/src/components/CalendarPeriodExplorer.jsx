@@ -22,6 +22,7 @@ import DaySummary from "./DaySummary";
 import DayTrainingPlan from "./DayTrainingPlan";
 import MonthDayCalendar from "./MonthDayCalendar";
 import ActivityDetail from "./ActivityDetail";
+import DemoConsultation, { DemoDayPlan } from "./DemoConsultation";
 import RunningCoachPanel from "./RunningCoachPanel";
 import YearHealthPanel from "./YearHealthPanel";
 import PeriodTrends from "./PeriodTrends";
@@ -178,7 +179,12 @@ function CalendarPeriodExplorer({
       <section className="period-explorer-summary flex flex-col gap-[18px] min-w-0 bg-[radial-gradient(ellipse_at_top,_#344a3e33,_transparent_55%),linear-gradient(180deg,_#1b252b,_var(--bg)_42rem)] py-6 px-[clamp(18px,2vw,34px)] [&_>_div_+_div]:mt-0 max-[760px]:p-3">
         <header className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
           <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-2">
-            {!publicDemo && <WeatherPanel weather={weather} request={weatherRequest} onChange={onWeatherChange} />}
+            {publicDemo ? (
+              <>
+                <span className="text-xs text-sky-200">{weather?.location?.name} · пример прогноза</span>
+                <DemoConsultation activities={activities} plannedSessions={plannedSessions ?? []} />
+              </>
+            ) : <WeatherPanel weather={weather} request={weatherRequest} onChange={onWeatherChange} />}
             {coachEnabled && <RunningCoachPanel
               key={planRevision}
               chatActivity={chatActivity} onClose={() => setChatActivity(null)}
@@ -517,6 +523,7 @@ function CalendarPeriodExplorer({
             selectedDayDetails={selection.type === "day" && (
               <div ref={linkedDetails} className="col-span-7 min-w-0 scroll-mt-3 rounded-xl border border-[#34424a] bg-[#19242b] p-3">
                 <SelectedDayWeather day={weather?.days?.[localDateKey(periodStart)]} />
+                {publicDemo && <DemoDayPlan session={dayPlan} hasRun={dayRuns.length > 0} />}
                 {!publicDemo && <DayTrainingPlan key={localDateKey(periodStart)} date={localDateKey(periodStart)} session={dayPlan}
                   hasActivities={periodActivities.length > 0}
                   canTrim={(plannedSessions ?? []).every((session) => (
