@@ -3,6 +3,7 @@ import { ArrowUpRight, Bike, ChevronDown, Copy, Dumbbell, Footprints } from "luc
 import { getActivityCategory, getActivityDate } from "../lib/calendarAnalytics";
 import { fmtDuration } from "../lib/format";
 import { PageLink } from "../app/DashboardRouter";
+import { DemoActivityReview } from "./DemoConsultation";
 import ActivityCoachAnalysis from "./ActivityCoachAnalysis";
 import RefreshActivityButton from "./RefreshActivityButton";
 import RunningCoachPanel from "./RunningCoachPanel";
@@ -53,7 +54,7 @@ function Description({ activity, strength, demo, onActivityUpdated, onOpenChat, 
         </PageLink>
       </div>
       {notice && <p role="status" className="text-slate-300">{notice}</p>}
-      {!demo && <ActivityCoachAnalysis activity={activity} onOpenChat={onOpenChat} modelLabel={coachModelLabel} readOnlySaved />}
+      {demo ? <DemoActivityReview activity={activity} /> : <ActivityCoachAnalysis activity={activity} onOpenChat={onOpenChat} modelLabel={coachModelLabel} readOnlySaved />}
     </div>
   );
 }

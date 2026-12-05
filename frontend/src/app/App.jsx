@@ -1,10 +1,13 @@
 import DashboardFooter from "./DashboardFooter";
 import { useEffect, useState } from "react";
 import AccountPanel, { accountRequest, selectedCoachModelLabel } from "../components/AccountPanel";
+import DemoMeasurements from "../components/DemoMeasurements";
+import { buildDemoWeather } from "../data/demoDashboard";
+import DemoLanding from "../components/DemoLanding";
 import { ConnectionGuide, DemoIntro } from "../components/DemoGuide";
 import BodyMeasurements from "../components/BodyMeasurements";
 import WorkoutHistory from "../components/WorkoutHistory";
-import { guidePath, measurementsPath, telegramPath, workoutsPath } from "../lib/dashboardRoutes";
+import { dashboardPath, demoPath, guidePath, measurementsPath, telegramPath, workoutsPath } from "../lib/dashboardRoutes";
 import { initializeTelegramMiniApp } from "../lib/telegramMiniApp";
 import { DashboardRouter, useDashboardPath } from "./DashboardRouter";
 import CalendarPeriodExplorer from "../components/CalendarPeriodExplorer";
@@ -15,13 +18,14 @@ const theme = "[background:var(--bg)] text-[color:var(--text)] [--bg:#141b20] [-
 
 function Dashboard({ demo, account, planRevision, weather, onWeatherChange, pagePath }) {
   const dashboard = useGarminDashboard(demo);
+  const [demoWeather] = useState(() => demo ? buildDemoWeather() : null);
   const coachEnabled = !demo && Boolean(account?.ai);
   const coachModelLabel = coachEnabled ? selectedCoachModelLabel(account) : "";
   const viewScope = account?.id ?? "demo";
 
   let content;
   if (pagePath === measurementsPath) {
-    content = <BodyMeasurements account={account} request={accountRequest} planRevision={planRevision} />;
+    content = demo ? <DemoMeasurements /> : <BodyMeasurements account={account} request={accountRequest} planRevision={planRevision} />;
   } else if (pagePath === workoutsPath) {
     content = <WorkoutHistory activities={dashboard.activities} loading={dashboard.loading} error={dashboard.error} demo={demo}
       onActivityUpdated={dashboard.replaceActivity} coachEnabled={coachEnabled} coachModelLabel={coachModelLabel}
@@ -49,7 +53,7 @@ function Dashboard({ demo, account, planRevision, weather, onWeatherChange, page
           coachModelLabel={coachModelLabel}
           syncedAt={dashboard.syncedAt}
           planRevision={planRevision}
-          weather={weather}
+          weather={demo ? demoWeather : weather}
           weatherRequest={accountRequest}
           onWeatherChange={onWeatherChange}
           wellness={dashboard.wellness}
@@ -66,7 +70,7 @@ function Dashboard({ demo, account, planRevision, weather, onWeatherChange, page
   return (
     <>
       {content}
-      <DashboardFooter currentPath={pagePath} onSync={account?.garmin ? dashboard.sync : undefined}
+      <DashboardFooter currentPath={pagePath} homePath={demo ? demoPath : dashboardPath} onSync={account?.garmin ? dashboard.sync : undefined}
         syncing={dashboard.busy} loading={dashboard.loading} />
     </>
   );
@@ -86,6 +90,7 @@ function DashboardApp() {
   const pagePath = useDashboardPath();
   const { weather, changeLocation } = useWeatherForecast(account?.id, accountRequest);
   const showGuide = pagePath === guidePath;
+  const showLanding = !account && pagePath === dashboardPath;
 
   useEffect(() => {
     if (pagePath === telegramPath) {
@@ -130,9 +135,9 @@ function DashboardApp() {
   }
 
   return (
-    <div className={`${theme} min-h-dvh min-w-0 pt-[var(--app-safe-top)] ${showGuide ? "" : "[--footer-height:calc(3.25rem+var(--app-safe-bottom))] pb-[var(--footer-height)]"}`}>
+    <div className={`${theme} min-h-dvh min-w-0 pt-[var(--app-safe-top)] ${showGuide || showLanding ? "" : "[--footer-height:calc(3.25rem+var(--app-safe-bottom))] pb-[var(--footer-height)]"}`}>
       {!demoOnly && <AccountPanel account={account} weatherLocation={weather?.location} onWeatherChange={changeLocation} onChange={setAccount} onPlanSaved={() => setPlanRevision((value) => value + 1)} />}
-      {showGuide ? <ConnectionGuide /> : (
+      {showGuide ? <ConnectionGuide /> : showLanding ? <DemoLanding /> : (
         <>
           {!account && pagePath !== workoutsPath && pagePath !== measurementsPath && <DemoIntro />}
           <Dashboard key={account?.id || "demo"} demo={!account} account={account} planRevision={planRevision}

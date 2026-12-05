@@ -4,7 +4,7 @@ import { PageLink } from "./DashboardRouter";
 
 const linkClass = "flex min-w-0 flex-col items-center justify-center gap-0.5 rounded-lg px-0.5 text-[10px] leading-none sm:flex-row sm:px-2 font-semibold text-slate-300 hover:bg-slate-800 focus-visible:outline-2 aria-[current=page]:bg-[#392f26] aria-[current=page]:text-[#ffc988] sm:gap-2 sm:text-sm";
 
-export default function DashboardFooter({ currentPath, onSync, syncing, loading }) {
+export default function DashboardFooter({ currentPath, homePath = dashboardPath, onSync, syncing, loading }) {
   const workoutsOpen = currentPath === workoutsPath;
   const measurementsOpen = currentPath === measurementsPath;
   const syncLabel = syncing ? "Синхронизация с Garmin" : "Обновить Garmin";
@@ -13,7 +13,7 @@ export default function DashboardFooter({ currentPath, onSync, syncing, loading 
     <footer className="fixed inset-x-0 bottom-0 z-30 border-t border-[#33434b] bg-[#162128]/95 pb-[var(--app-safe-bottom)] backdrop-blur">
       <nav aria-label="Разделы дашборда"
         className={`mx-auto grid h-12 w-full max-w-lg gap-1 px-1.5 py-1 sm:gap-2 ${onSync ? "grid-cols-[minmax(0,1fr)_2.5rem_repeat(2,minmax(0,1fr))] sm:grid-cols-[minmax(0,1fr)_auto_repeat(2,minmax(0,1fr))]" : "grid-cols-3"}`}>
-        <PageLink to={dashboardPath} aria-current={!workoutsOpen && !measurementsOpen ? "page" : undefined} className={linkClass}>
+        <PageLink to={homePath} aria-current={!workoutsOpen && !measurementsOpen ? "page" : undefined} className={linkClass}>
           <LayoutDashboard size={15} className="shrink-0" aria-hidden="true" />
           <span className="max-w-full truncate">Дашборд</span>
         </PageLink>

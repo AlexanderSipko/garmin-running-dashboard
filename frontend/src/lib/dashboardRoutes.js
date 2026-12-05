@@ -1,4 +1,5 @@
 export const dashboardPath = "/";
+export const demoPath = "/demo";
 export const workoutsPath = "/workouts";
 export const measurementsPath = "/measurements";
 export const guidePath = "/connect";

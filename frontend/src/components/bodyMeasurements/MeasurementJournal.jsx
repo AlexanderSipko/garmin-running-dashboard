@@ -1,7 +1,7 @@
 import { ArrowDown, ArrowUp, Minus, Pencil, Trash2 } from "lucide-react";
 import { measurementChanges, measurements } from "./measurements";
 
-export default function MeasurementJournal({ entries, loading, error, busy, edit, remove }) {
+export default function MeasurementJournal({ entries, loading, error, busy, edit, remove, readOnly = false }) {
   const changes = measurementChanges(entries);
 
   return (
@@ -15,14 +15,14 @@ export default function MeasurementJournal({ entries, loading, error, busy, edit
           <li key={entry.day} className="rounded-xl border border-[#344852] bg-[#202f38] p-2.5 sm:p-4">
             <div className="mb-2 flex items-center justify-between gap-2 border-b border-[#3b4d56] pb-2">
               <time dateTime={entry.day} className="font-bold">{entry.day.split("-").reverse().join(".")}</time>
-              <div className="flex gap-2">
+              {!readOnly && <div className="flex gap-2">
                 <button type="button" disabled={busy} title="Редактировать" aria-label={`Редактировать запись за ${entry.day}`}
                   className="grid size-11 place-items-center rounded-lg border border-slate-600 text-[#ffc988] hover:bg-slate-700 disabled:opacity-50"
                   onClick={() => edit(entry)}><Pencil size={17} aria-hidden="true" /></button>
                 <button type="button" disabled={busy} title="Удалить" aria-label={`Удалить запись за ${entry.day}`}
                   className="grid size-11 place-items-center rounded-lg border border-rose-300/30 text-rose-300 hover:bg-rose-400/15 disabled:opacity-50"
                   onClick={() => remove(entry.day)}><Trash2 size={17} aria-hidden="true" /></button>
-              </div>
+              </div>}
             </div>
             <dl className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,7.5rem),1fr))] gap-1.5 empty:hidden">
               {measurements.filter(([key]) => entry[key] != null).map(([key, label, unit]) => {
