@@ -1,8 +1,6 @@
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { ChevronDown } from "lucide-react";
-import { PageLink } from "../app/DashboardRouter";
 import { rollingRunningWindow } from "../lib/calendarAnalytics";
-import { dayPath } from "../lib/dashboardRoutes";
 import { localDateKey } from "../lib/wellnessDates";
 
 const distance = new Intl.NumberFormat("ru-RU", { maximumFractionDigits: 1 });
@@ -14,32 +12,42 @@ function RunningChart({ activities }) {
   const scale = Math.max(1, ...days.map(({ km }) => km));
   const change = Math.round((totalKm - previousKm) * 10) / 10;
 
+  const chart = useRef(null);
+
+  useEffect(() => {
+    chart.current.scrollLeft = chart.current.scrollWidth;
+  }, []);
+
   return (
     <div className="grid gap-3 border-t border-[#344650] p-3 sm:p-4">
       <div className="flex flex-wrap items-baseline gap-x-4 gap-y-1">
         <strong className="text-xl tabular-nums text-[#ffc988]">{distance.format(totalKm)} км</strong>
         <span className="text-xs text-slate-300">{signedDistance.format(change)} км к предыдущим 30 дням</span>
       </div>
-      <div role="group" aria-label="Беговой километраж по дням"
-        className="grid h-24 gap-px border-b border-[#42535b] sm:gap-1"
-        style={{ gridTemplateColumns: "repeat(30, minmax(0, 1fr))" }}>
-        {days.map(({ date, km }) => {
-          const key = localDateKey(date);
-          if (!km) return <span key={key} aria-hidden="true" className="h-px self-end bg-[#536671]" />;
-          const label = `${dateFormat.format(date)} · ${distance.format(km)} км`;
-          return (
-            <PageLink key={key} to={dayPath(key)} title={label} aria-label={label}
-              className="group flex min-w-0 items-end rounded-sm focus-visible:outline focus-visible:outline-[#ffc988]">
-              <span className="w-full rounded-t-sm bg-[#ce9258] group-hover:bg-[#ffc988]"
-                style={{ height: `${Math.max(2, 88 * km / scale)}px` }} />
-            </PageLink>
-          );
-        })}
+      <div ref={chart} tabIndex={0} role="region" aria-label="Беговой километраж по дням"
+        className="min-w-0 overflow-x-auto pb-1">
+        <ol className="grid min-w-[54rem] gap-px" style={{ gridTemplateColumns: "repeat(30, minmax(0, 1fr))" }}>
+          {days.map(({ date, km }, index) => {
+            const key = localDateKey(date);
+            const weekend = date.getDay() === 0 || date.getDay() === 6;
+            return (
+              <li key={key} aria-label={`${dateFormat.format(date)} · ${distance.format(km)} км`}
+                className={`grid text-center text-[10px] tabular-nums ${weekend ? "bg-[#382e24] text-[#ffc988]" : "text-slate-300"}`}>
+                <div className="flex h-28 flex-col items-center justify-end gap-0.5 border-b border-[#42535b]" aria-hidden="true">
+                  {km > 0 && <span>{distance.format(km)}</span>}
+                  <span className="w-2/3 rounded-t-sm bg-[#ce9258]"
+                    style={{ height: `${km > 0 ? Math.max(2, 88 * km / scale) : 0}px` }} />
+                </div>
+                <time dateTime={key} className="grid min-h-8 content-start leading-tight" aria-hidden="true">
+                  {date.getDate()}
+                  {(index === 0 || date.getDate() === 1) && <span>{date.toLocaleDateString("ru-RU", { month: "short" }).replace(".", "")}</span>}
+                </time>
+              </li>
+            );
+          })}
+        </ol>
       </div>
-      <div className="-mt-2 flex justify-between gap-2 text-[11px] text-slate-400" aria-hidden="true">
-        <span>{dateFormat.format(days[0].date)}</span>
-        <span>{dateFormat.format(days.at(-1).date)}</span>
-      </div>
+      <p className="text-xs text-slate-300">В среднем за неделю <b>{distance.format(totalKm * 7 / days.length)} км</b> · по последним 30 дням</p>
       {totalKm === 0 && <p className="text-sm text-slate-300">За последние 30 дней пробежек нет.</p>}
     </div>
   );
