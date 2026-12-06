@@ -7,6 +7,7 @@ import { DemoActivityReview } from "./DemoConsultation";
 import ActivityCoachAnalysis from "./ActivityCoachAnalysis";
 import RefreshActivityButton from "./RefreshActivityButton";
 import RunningCoachPanel from "./RunningCoachPanel";
+import RecentRunningChart from "./RecentRunningChart";
 import WorkoutComparison from "./WorkoutComparison";
 import { copyText } from "../lib/copyText";
 import { dayPath } from "../lib/dashboardRoutes";
@@ -100,6 +101,7 @@ export default function WorkoutHistory({ activities, loading, error, demo, onAct
   return (
     <main className="mx-auto grid max-w-4xl gap-4 px-3 py-5 sm:px-6">
       <h1 className="text-2xl font-bold">Тренировки</h1>
+      <RecentRunningChart activities={activities} loading={loading} error={error} />
       <div className="flex flex-wrap items-center gap-2">
         {filters.map(([value, label]) => (
           <button key={value} type="button" aria-pressed={filter === value}
