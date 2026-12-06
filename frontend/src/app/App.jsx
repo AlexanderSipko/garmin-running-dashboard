@@ -27,7 +27,7 @@ function Dashboard({ demo, account, planRevision, weather, onWeatherChange, page
   if (pagePath === measurementsPath) {
     content = demo ? <DemoMeasurements /> : <BodyMeasurements account={account} request={accountRequest} planRevision={planRevision} />;
   } else if (pagePath === workoutsPath) {
-    content = <WorkoutHistory activities={dashboard.activities} loading={dashboard.loading} error={dashboard.error} demo={demo}
+    content = <WorkoutHistory activities={dashboard.activities} wellness={dashboard.wellness} loading={dashboard.loading} error={dashboard.error} demo={demo}
       onActivityUpdated={dashboard.replaceActivity} coachEnabled={coachEnabled} coachModelLabel={coachModelLabel}
       viewScope={viewScope} syncedAt={dashboard.syncedAt} planRevision={planRevision}
       onTrainingWeekChanged={dashboard.replaceTrainingWeek} />;

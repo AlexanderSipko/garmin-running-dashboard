@@ -61,7 +61,7 @@ function Description({ activity, strength, demo, onActivityUpdated, onOpenChat, 
   );
 }
 
-export default function WorkoutHistory({ activities, loading, error, demo, onActivityUpdated,
+export default function WorkoutHistory({ activities, wellness, loading, error, demo, onActivityUpdated,
   coachEnabled, coachModelLabel, viewScope, syncedAt, planRevision, onTrainingWeekChanged }) {
   const [filter, setFilter] = useState("all");
   const [year, setYear] = useState("all");
@@ -101,7 +101,7 @@ export default function WorkoutHistory({ activities, loading, error, demo, onAct
   return (
     <main className="mx-auto grid max-w-4xl gap-4 px-3 py-5 sm:px-6">
       <h1 className="text-2xl font-bold">Тренировки</h1>
-      <RecentRunningChart activities={activities} loading={loading} error={error} />
+      <RecentRunningChart activities={activities} sleep={wellness?.metrics?.sleep} loading={loading} error={error} />
       <div className="flex flex-wrap items-center gap-2">
         {filters.map(([value, label]) => (
           <button key={value} type="button" aria-pressed={filter === value}

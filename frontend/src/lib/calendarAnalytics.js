@@ -101,26 +101,24 @@ function shiftDays(date, offset) {
   return new Date(date.getFullYear(), date.getMonth(), date.getDate() + offset);
 }
 
-export function rollingRunningWindow(activities, today) {
+export function rollingActivityWindow(activities, today) {
   const start = shiftDays(today, -59);
   const end = shiftDays(today, 1);
-  const metersByDay = new Map();
+  const summaries = new Map();
   for (const activity of activities) {
     const date = getActivityDate(activity);
-    const meters = Number(activity.distance_meters);
-    if (!(date >= start && date < end) || getActivityCategory(activity) !== "running"
-        || !Number.isFinite(meters) || meters <= 0) continue;
-    const key = dayKey(date);
-    metersByDay.set(key, (metersByDay.get(key) ?? 0) + meters);
+    if (date >= start && date < end) {
+      accumulate(summaries, dayKey(date), activity, getActivityCategory(activity));
+    }
   }
 
   const days = Array.from({ length: 30 }, (_, index) => {
     const date = shiftDays(today, index - 29);
-    return { date, km: (metersByDay.get(dayKey(date)) ?? 0) / 1000 };
+    return { date, ...(summaries.get(dayKey(date)) ?? emptySummary()) };
   });
-  const previousKm = Array.from({ length: 30 }, (_, index) => metersByDay.get(dayKey(shiftDays(start, index))) ?? 0)
-    .reduce((sum, meters) => sum + meters, 0) / 1000;
-  return { days, previousKm, totalKm: days.reduce((sum, day) => sum + day.km, 0) };
+  const previousKm = Array.from({ length: 30 }, (_, index) => summaries.get(dayKey(shiftDays(start, index)))?.runKm ?? 0)
+    .reduce((sum, km) => sum + km, 0);
+  return { days, previousKm };
 }
 
 function weekKm(daySummaries, start) {
