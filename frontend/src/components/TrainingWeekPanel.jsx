@@ -148,6 +148,7 @@ export default function TrainingWeekPanel({
   const [feedback, setFeedback] = useState("");
   const [moving, setMoving] = useState(false);
   const [editingDate, setEditingDate] = useState(null);
+  const [past, setPast] = useState(null);
   const activePlan = state?.active;
   const planVersion = activePlan ? `${activePlan.id}:${activePlan.revision ?? 0}` : null;
 
@@ -226,13 +227,33 @@ export default function TrainingWeekPanel({
 
   const plan = state?.draft || state?.active;
   const draft = Boolean(state?.draft);
-  const visibleSessions = plan?.sessions ?? [];
+  const loadedPast = past?.plan === plan ? past : null;
+  const olderBefore = loadedPast ? loadedPast.olderBefore : plan?.older_before;
+  const visibleSessions = [...(loadedPast?.sessions ?? []), ...(plan?.sessions ?? [])];
   const busy = disabled || loading || Boolean(action);
   const showMove = moving || Boolean(moveProposal);
   const planDates = plan && dateRangeFormat.formatRange(
-    new Date(`${plan.sessions[0].date}T12:00:00`),
-    new Date(`${plan.sessions.at(-1).date}T12:00:00`),
+    new Date(`${plan.start_date ?? plan.sessions[0].date}T12:00:00`),
+    new Date(`${plan.end_date ?? plan.sessions.at(-1).date}T12:00:00`),
   );
+
+  async function loadPast() {
+    setAction("past");
+    setError("");
+    try {
+      const query = new URLSearchParams({ day, before: olderBefore, plan_id: plan.id, revision: plan.revision ?? 0 });
+      const result = await requestWeek(`/past?${query}`);
+      setPast({
+        plan,
+        sessions: [...result.sessions, ...(loadedPast?.sessions ?? [])],
+        olderBefore: result.older_before,
+      });
+    } catch (failure) {
+      setError(failure.message);
+    } finally {
+      setAction(null);
+    }
+  }
 
   return (
     <section className="grid gap-3 rounded-xl border border-[#415157] bg-[#172229] p-3" aria-label="План тренировок">
@@ -281,6 +302,9 @@ export default function TrainingWeekPanel({
         )}
       </>}
 
+      {!draft && olderBefore && <button type="button" className={`${button} w-fit`} disabled={busy} onClick={loadPast}>
+        {action === "past" ? "Загружаю…" : loadedPast ? "Показать ещё прошедшие дни" : "Показать прошедшие дни"}
+      </button>}
       {visibleSessions.length > 0 && (
         <ol className="divide-y divide-white/10 rounded-lg border border-white/10">
           {visibleSessions.map((session, index) => {

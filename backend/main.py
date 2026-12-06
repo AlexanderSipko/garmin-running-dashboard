@@ -446,6 +446,15 @@ def training_week_state(store: dict[str, Any], day: date) -> dict[str, Any]:
             "matched": progress["matched_sessions"], "sessions": progress["planned_sessions"],
             "hard": sum(item["effort"] == "hard" for item in reviews), "reviews": len(reviews),
         }
+    if progress:
+        sessions = progress["sessions"]
+        cutoff = (day - timedelta(days=4)).isoformat()
+        progress.update(
+            start_date=sessions[0]["date"],
+            end_date=sessions[-1]["date"],
+            sessions=[session for session in sessions if session["date"] >= cutoff],
+            older_before=cutoff if sessions[0]["date"] < cutoff else None,
+        )
     return {
         "active": progress, "recap": recap,
         "draft": week_progress(include_calendar_sessions(draft, store.get("calendar_training_sessions", {})), [], day)
@@ -461,6 +470,22 @@ def get_training_week(day: date) -> dict[str, Any]:
     return training_week_state(read_store(), day)
 
 
+@app.get("/api/coach/week/past")
+def get_training_week_past(day: date, before: date, plan_id: str, revision: int) -> dict[str, Any]:
+    validate_plan_day(day)
+    store = read_store()
+    plan = store.get("training_week_active")
+    if not plan or plan["id"] != plan_id or plan.get("revision", 0) != revision:
+        raise HTTPException(409, "План изменился. Открой его заново.")
+    cutoff = min(before, day - timedelta(days=4)).isoformat()
+    older = [session for session in plan["sessions"] if session["date"] < cutoff]
+    page = older[-7:]
+    return {
+        "sessions": week_progress({**plan, "sessions": page}, store.get("activities", []), day)["sessions"] if page else [],
+        "older_before": page[0]["date"] if len(older) > len(page) else None,
+    }
+
+
 @app.post("/api/coach/week")
 def propose_training_week(request: WeekDraftRequest) -> dict[str, Any]:
     day = request.day
@@ -472,7 +497,7 @@ def propose_training_week(request: WeekDraftRequest) -> dict[str, Any]:
         if state["draft"]:
             return
         active = state["active"]
-        last_day = date.fromisoformat(active["sessions"][-1]["date"]) if active else None
+        last_day = date.fromisoformat(active["end_date"]) if active else None
         try:
             draft = build_week_draft(
                 store.get("activities", []), store.get("runner_plan") or {}, day, request.preferences, store.get("deload_weeks", {}),
