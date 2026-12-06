@@ -3,12 +3,16 @@ import { buildPublicDemoDashboard } from "../data/demoDashboard";
 
 function replacePlannedSessions(dashboard, week) {
   const dates = new Set(week.sessions.map(({ date }) => date));
+  const retainedPast = (session) => week.older_before && session.current_plan
+    && session.plan_id === week.id && session.date < week.older_before;
   return {
     ...dashboard,
     planned_sessions: [
       ...(dashboard.planned_sessions ?? []).filter((session) => !dates.has(session.date)
-        && !(session.current_plan && (session.plan_id === week.id || session.kind === "rest")))
-        .map((session) => ({ ...session, current_plan: false })),
+        && (retainedPast(session) || !(session.current_plan && (session.plan_id === week.id || session.kind === "rest"))))
+        .map((session) => retainedPast(session)
+          ? { ...session, revision: week.revision ?? 0 }
+          : { ...session, current_plan: false }),
       ...week.sessions
         .map(({ date, kind, distance_km, instruction }) => ({
           date, kind, distance_km, instruction, plan_id: week.id, revision: week.revision ?? 0, current_plan: true,
