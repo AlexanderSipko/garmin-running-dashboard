@@ -101,6 +101,28 @@ function shiftDays(date, offset) {
   return new Date(date.getFullYear(), date.getMonth(), date.getDate() + offset);
 }
 
+export function rollingRunningWindow(activities, today) {
+  const start = shiftDays(today, -59);
+  const end = shiftDays(today, 1);
+  const metersByDay = new Map();
+  for (const activity of activities) {
+    const date = getActivityDate(activity);
+    const meters = Number(activity.distance_meters);
+    if (!(date >= start && date < end) || getActivityCategory(activity) !== "running"
+        || !Number.isFinite(meters) || meters <= 0) continue;
+    const key = dayKey(date);
+    metersByDay.set(key, (metersByDay.get(key) ?? 0) + meters);
+  }
+
+  const days = Array.from({ length: 30 }, (_, index) => {
+    const date = shiftDays(today, index - 29);
+    return { date, km: (metersByDay.get(dayKey(date)) ?? 0) / 1000 };
+  });
+  const previousKm = Array.from({ length: 30 }, (_, index) => metersByDay.get(dayKey(shiftDays(start, index))) ?? 0)
+    .reduce((sum, meters) => sum + meters, 0) / 1000;
+  return { days, previousKm, totalKm: days.reduce((sum, day) => sum + day.km, 0) };
+}
+
 function weekKm(daySummaries, start) {
   let km = 0;
   for (let offset = 0; offset < 7; offset += 1) {
