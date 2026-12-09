@@ -145,12 +145,17 @@ def build_week_draft(
 def calendar_week_totals(sessions, activities: list[dict], today: date) -> dict | None:
     start = monday_of(today)
     end = start + timedelta(days=6)
-    week_sessions = [session for session in sessions if start.isoformat() <= session["date"] <= end.isoformat()]
+    week_sessions = [
+        session for session in sessions
+        if start.isoformat() <= session["date"] <= end.isoformat() and session["kind"] != "strength"
+    ]
     if not week_sessions:
         return None
     return {
         "start_date": start.isoformat(),
+        "end_date": end.isoformat(),
         "through_date": today.isoformat(),
+        "full_week_planned_km": round(sum(session.get("distance_km") or 0 for session in week_sessions), 1),
         "planned_km": round(sum(
             session.get("distance_km") or 0 for session in week_sessions
             if session["date"] <= today.isoformat()

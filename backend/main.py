@@ -30,7 +30,7 @@ from runner_milestones import MILESTONES_LIMIT, RunningTarget, milestones_state
 from coach_memory import MEMORY_LIMITS, memory_state, wants_memory_display
 from coach_tools import GarminCoachTools
 from coach_analysis import analyze_period as run_period_analysis
-from dashboard_data import build_dashboard, dashboard_weekly_volume, merge_activities, monday_of, parse_date
+from dashboard_data import build_dashboard, calendar_planned_sessions, dashboard_weekly_volume, merge_activities, monday_of, parse_date
 from garmin_api import validated_split_rows
 from providers.gigachat import GIGACHAT_PRESETS, GigaChatClient
 from coach_presets import DEFAULT_GIGACHAT_PRESET, DEFAULT_OPENAI_PRESET, normalize_coach_preset
@@ -40,7 +40,7 @@ from settings import settings
 from store import Database
 from strength_notes import StrengthNote, get_strength_note, refresh_strength_activity, store_strength_note, strength_activity
 from training_week import (
-    WeekPreferences, build_week_draft, change_week_distance, include_calendar_sessions,
+    WeekPreferences, build_week_draft, calendar_week_totals, change_week_distance, include_calendar_sessions,
     mark_week_session_rest, move_week_session, save_calendar_session, trim_week_rest_tail, week_progress,
 )
 
@@ -450,7 +450,9 @@ def training_week_state(store: dict[str, Any], day: date) -> dict[str, Any]:
     if progress:
         sessions = progress["sessions"]
         cutoff = (day - timedelta(days=4)).isoformat()
+        calendar = {session["date"]: session for session in calendar_planned_sessions(store)}
         progress.update(
+            calendar_week=calendar_week_totals(calendar.values(), activities, day),
             start_date=sessions[0]["date"],
             end_date=sessions[-1]["date"],
             sessions=[session for session in sessions if session["date"] >= cutoff],

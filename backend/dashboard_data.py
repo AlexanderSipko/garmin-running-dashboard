@@ -117,6 +117,22 @@ def dashboard_weekly_volume(activities: list[dict], today: date, start: date) ->
     return volume
 
 
+def calendar_planned_sessions(store: dict[str, Any]) -> list[dict]:
+    active_week = store.get("training_week_active")
+    confirmed_weeks = [*store.get("training_week_history", []), active_week]
+    planned_sessions = [
+        {
+            **{key: session.get(key) for key in ("date", "kind", "distance_km", "instruction")},
+            "plan_id": plan["id"], "revision": plan.get("revision", 0),
+            "current_plan": plan is active_week,
+        }
+        for plan in confirmed_weeks if plan
+        for session in plan["sessions"] if session["kind"] != "rest" or plan is active_week
+    ]
+    planned_sessions.extend(store.get("calendar_training_sessions", {}).values())
+    return planned_sessions
+
+
 def build_dashboard(days: int, store: dict[str, Any], *, configured: bool) -> dict[str, Any]:
     today = date.today()
     start_date = today - timedelta(days=days - 1)
@@ -186,18 +202,6 @@ def build_dashboard(days: int, store: dict[str, Any], *, configured: bool) -> di
             "weight_latest": round(weights[-1]["value"], 1) if weights else None,
             "weight_date": weights[-1]["date"] if weights else None,
         })
-    active_week = store.get("training_week_active")
-    confirmed_weeks = [*store.get("training_week_history", []), active_week]
-    planned_sessions = [
-        {
-            **{key: session.get(key) for key in ("date", "kind", "distance_km", "instruction")},
-            "plan_id": plan["id"], "revision": plan.get("revision", 0),
-            "current_plan": plan is active_week,
-        }
-        for plan in confirmed_weeks if plan
-        for session in plan["sessions"] if session["kind"] != "rest" or plan is active_week
-    ]
-    planned_sessions.extend(store.get("calendar_training_sessions", {}).values())
     return {
         "connection": {
             "configured": configured,
@@ -216,7 +220,7 @@ def build_dashboard(days: int, store: dict[str, Any], *, configured: bool) -> di
         "weekly": weekly,
         "weekly_volume": dashboard_weekly_volume(store.get("activities", []), today, start_date),
         "deload_weeks": store.get("deload_weeks", {}),
-        "planned_sessions": planned_sessions,
+        "planned_sessions": calendar_planned_sessions(store),
         "activities": activities[:5000],
         "wellness": {
             "years": yearly_wellness,

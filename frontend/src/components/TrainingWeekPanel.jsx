@@ -81,6 +81,10 @@ function formatDay(isoDate) {
   return dateFormat.format(new Date(`${isoDate}T12:00:00`));
 }
 
+function formatPlanRange(start, end) {
+  return dateRangeFormat.formatRange(new Date(`${start}T12:00:00`), new Date(`${end}T12:00:00`));
+}
+
 function WeekMoveForm({ plan, proposal, disabled, onMove, onCancel }) {
   const freeDays = plan.sessions.filter(({ status }) => status === "today" || status === "upcoming");
   const sources = freeDays.filter(({ kind }) => kind !== "rest" && kind !== "race");
@@ -232,9 +236,10 @@ export default function TrainingWeekPanel({
   const visibleSessions = [...(loadedPast?.sessions ?? []), ...(plan?.sessions ?? [])];
   const busy = disabled || loading || Boolean(action);
   const showMove = moving || Boolean(moveProposal);
-  const planDates = plan && dateRangeFormat.formatRange(
-    new Date(`${plan.start_date ?? plan.sessions[0].date}T12:00:00`),
-    new Date(`${plan.end_date ?? plan.sessions.at(-1).date}T12:00:00`),
+  const week = plan?.calendar_week;
+  const planDates = plan && formatPlanRange(
+    plan.start_date ?? plan.sessions[0].date,
+    plan.end_date ?? plan.sessions.at(-1).date,
   );
 
   async function loadPast() {
@@ -260,7 +265,7 @@ export default function TrainingWeekPanel({
       <header className="flex flex-wrap items-center justify-between gap-2">
         <div>
           <h3 className="flex items-center gap-2 text-sm font-bold text-[#f3bc7f]">
-            <CalendarDays size={16} aria-hidden="true" /> План тренировок
+            <CalendarDays size={16} aria-hidden="true" /> Календарь плана
           </h3>
           {planDates && <p className="mt-0.5 pl-6 text-xs text-slate-400">{planDates}</p>}
         </div>
@@ -276,26 +281,21 @@ export default function TrainingWeekPanel({
       </p>}
 
       {plan && <>
-        <div className="grid gap-1.5 rounded-lg bg-[#202e35] px-2.5 py-2 text-xs text-slate-300">
-          {!draft && plan.calendar_week && (
-            <p>
-              <b>Эта неделя · {dateRangeFormat.formatRange(
-                new Date(plan.calendar_week.start_date + "T12:00:00"),
-                new Date(plan.calendar_week.through_date + "T12:00:00"),
-              )}</b>
-              {" · факт "}<b className="text-[#f3bc7f]">{distanceFormat.format(plan.calendar_week.actual_run_km)} км</b>
-              {" · по плану "}<b className="text-[#c2cfff]">{distanceFormat.format(plan.calendar_week.planned_km)} км</b>
-            </p>
-          )}
-          <p className={!draft && plan.calendar_week ? "text-slate-400" : undefined}>
-            {draft ? "Черновик" : "Весь план"} · {planDates} · {distanceFormat.format(plan.planned_km)} км запланировано
-            {!draft && <>
-              {" · к сегодня факт "}<b className="text-[#f3bc7f]">{distanceFormat.format(plan.actual_run_km)} км</b>
-              {" · по плану к сегодня "}<b className="text-[#c2cfff]">{distanceFormat.format(plan.planned_to_date_km)} км</b>
-              {" · "}{plan.matched_sessions} из {plan.planned_sessions} занятий выполнено
+        {(draft || week) && (
+          <div className="grid gap-1.5 rounded-lg bg-[#202e35] px-2.5 py-2 text-xs text-slate-300">
+            {draft ? <p>Черновик · {distanceFormat.format(plan.planned_km)} км запланировано</p> : <>
+              <p>
+                <b>К сегодня · {formatPlanRange(week.start_date, week.through_date)}</b>
+                {" · факт "}<b className="text-[#f3bc7f]">{distanceFormat.format(week.actual_run_km)} км</b>
+                {" · по плану "}<b className="text-[#c2cfff]">{distanceFormat.format(week.planned_km)} км</b>
+              </p>
+              {week.end_date && <p>
+                <b>На всю неделю · {formatPlanRange(week.start_date, week.end_date)}</b>
+                {" · план "}<b className="text-[#c2cfff]">{distanceFormat.format(week.full_week_planned_km)} км</b>
+              </p>}
             </>}
-          </p>
-        </div>
+          </div>
+        )}
         {plan.rationale && <p className="text-xs leading-relaxed text-slate-300">{plan.rationale}</p>}
         {!draft && state?.synced_at && (
           <p className="text-xs text-slate-400">Последняя синхронизация Garmin: {new Date(state.synced_at).toLocaleString("ru-RU", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" })}</p>
