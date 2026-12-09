@@ -164,6 +164,11 @@ function ActivitySummary({ activity, detailCache, onActivityUpdated }) {
       {detail?.saved && <ActivityTrackCharts points={detail.points} />}
       {detail?.trackMessage && <p className="splits-unavailable mt-[11px] mx-0 mb-0 text-[color:var(--muted)] text-[11px]">{detail.trackMessage}</p>}
       {splits.length > 0 && <SplitList splits={splits} />}
+      {isRun && detail?.saved && !splits.length && detail.trackAvailable && (
+        <p className="splits-unavailable mt-[11px] text-[11px] text-[color:var(--muted)]">
+          Круги недоступны. Можно попробовать обновить детали из Garmin.
+        </p>
+      )}
       {detail?.route?.length > 1 && <ActivityRouteMap route={detail.route} />}
       {detail?.saved && !splits.length && !detail.trackAvailable && !detail.trackMessage && (
         <p className="splits-unavailable mt-[11px] mx-0 mb-0 text-[color:var(--muted)] text-[11px]">Для этой тренировки Garmin не вернул сплиты или точки записи.</p>
@@ -187,10 +192,10 @@ function SplitList({ splits }) {
   return (
     <div className="split-list mt-4 min-w-0 overflow-x-auto">
       <table className="w-full border-collapse text-left text-[13px] tabular-nums text-[color:var(--soft)] [&_td]:border-t [&_td]:border-[color:var(--border)] [&_td]:px-2 [&_td]:py-3 [&_td]:whitespace-nowrap [&_th]:px-2 [&_th]:py-2 [&_th]:whitespace-nowrap">
-        <caption className="pb-2 text-left text-[15px] font-semibold text-[color:var(--text)]">Сплиты</caption>
+        <caption className="pb-2 text-left text-[15px] font-semibold text-[color:var(--text)]">Круги</caption>
         <thead>
           <tr>
-            <th scope="col">Км</th>
+            <th scope="col">Круг</th>
             <th scope="col">Темп</th>
             <th scope="col">Пульс</th>
             <th scope="col">Дистанция</th>
@@ -198,13 +203,13 @@ function SplitList({ splits }) {
         </thead>
         <tbody>
           {splits.map((split, index) => {
-            const kilometer = split.index ?? split.splitIndex ?? index + 1;
+            const lap = split.index ?? split.splitIndex ?? index + 1;
             const pace = getSplitPace(split);
             const heartRate = Number(split.avg_hr_bpm);
             const distance = Number(split.distance_km ?? split.distanceKm);
             return (
               <tr key={index}>
-                <td>{split.label || kilometer}</td>
+                <td>{split.label || lap}</td>
                 <td className="font-semibold text-[color:var(--text)]">
                   {Number.isFinite(pace) && pace > 0 ? `${fmtPace(pace)} /км` : "—"}
                 </td>

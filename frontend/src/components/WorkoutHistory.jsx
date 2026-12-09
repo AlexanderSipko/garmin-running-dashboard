@@ -15,6 +15,7 @@ import { dayPath } from "../lib/dashboardRoutes";
 const filters = [["all", "Все"], ["running", "Бег"], ["strength", "Силовые"], ["cycling", "Велосипед"]];
 const pageSize = 24;
 const dateFormat = new Intl.DateTimeFormat("ru-RU", { day: "numeric", month: "long", year: "numeric" });
+const workoutDateFormat = new Intl.DateTimeFormat("ru-RU", { weekday: "short", day: "numeric", month: "long", year: "numeric" });
 const kmFormat = new Intl.NumberFormat("ru-RU", { maximumFractionDigits: 1 });
 const control = "rounded-lg border border-[#42535b] px-3 py-2 text-sm font-semibold hover:bg-[#283740]";
 
@@ -146,7 +147,7 @@ export default function WorkoutHistory({ activities, wellness, loading, error, d
             <span className="grid min-w-0 flex-1 gap-0.5">
               <b className="break-words">{name}</b>
               <small className="text-sm text-slate-400">
-                {dateFormat.format(date)}
+                {workoutDateFormat.format(date)}
                 {strength ? (duration > 0 && ` · ${fmtDuration(duration)}`)
                   : (activity.distance_meters > 0 && ` · ${kmFormat.format(activity.distance_meters / 1000)} км`)}
                 {category === "running" && activity.running_power && ` · ${activity.running_power.average_watts} Вт ср.`}

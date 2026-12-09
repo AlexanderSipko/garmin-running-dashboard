@@ -31,6 +31,7 @@ from coach_memory import MEMORY_LIMITS, memory_state, wants_memory_display
 from coach_tools import GarminCoachTools
 from coach_analysis import analyze_period as run_period_analysis
 from dashboard_data import build_dashboard, dashboard_weekly_volume, merge_activities, monday_of, parse_date
+from garmin_api import validated_split_rows
 from providers.gigachat import GIGACHAT_PRESETS, GigaChatClient
 from coach_presets import DEFAULT_GIGACHAT_PRESET, DEFAULT_OPENAI_PRESET, normalize_coach_preset
 from providers.openai import OPENAI_PRESETS, OpenAIClient
@@ -1159,6 +1160,7 @@ async def activity_detail(
         if request.method == "GET" or details_saved:
             return {
                 **(saved or {}),
+                "splits": validated_split_rows((saved or {}).get("splits"), known_activity.get("distance_meters")),
                 "activity_id": activity_id,
                 "description": known_activity.get("description"),
                 "details_saved": details_saved,
@@ -1211,6 +1213,7 @@ async def activity_detail(
     return {
         "activity_id": activity_id,
         **detail,
+        "splits": validated_split_rows(detail.get("splits"), updated_activity.get("distance_meters")),
         "details_saved": not detail.get("track_archived", False),
         "activity": updated_activity,
         "description": updated_activity.get("description"),

@@ -39,19 +39,31 @@ def _clean_activity(row: dict[str, Any]) -> dict[str, Any]:
     return {key: value for key, value in values.items() if value is not None}
 
 
-def _split_rows(activity: dict[str, Any]) -> list[dict[str, Any]]:
+def validated_split_rows(splits, distance_meters) -> list[dict[str, Any]]:
+    if not splits or not all(isinstance(row, dict) for row in splits):
+        return []
+    distances = [row.get("distance_km") for row in splits]
+    if not all(isinstance(km, (int, float)) and math.isfinite(km) and km > 0 for km in distances):
+        return []
+    if not isinstance(distance_meters, (int, float)) or not math.isfinite(distance_meters) or distance_meters <= 0:
+        return []
+    return splits if math.isclose(sum(distances) * 1000, distance_meters, rel_tol=0.05, abs_tol=20) else []
+
+
+def _split_rows(activity: dict[str, Any], distance_meters, *, laps_only=False) -> list[dict[str, Any]]:
     nested_activity = activity.get("activity")
     if isinstance(nested_activity, dict):
         activity = {**activity, **nested_activity}
 
-    rows: list[dict[str, Any]] = []
-    for key in ("splitSummaries", "splitSummaryDTOs", "splits", "lapDTOs"):
+    keys = ("lapDTOs", "laps") if laps_only else ("lapDTOs", "laps", "splits", "splitSummaries", "splitSummaryDTOs")
+    for key in keys:
         value = activity.get(key)
         if isinstance(value, dict):
-            value = value.get("splitSummaryDTOs") or value.get("splits") or []
+            value = value.get(key) or value.get("splitSummaryDTOs") or value.get("splits") or []
         if not isinstance(value, list):
             continue
 
+        rows = []
         for item in value:
             if not isinstance(item, dict):
                 continue
@@ -60,9 +72,13 @@ def _split_rows(activity: dict[str, Any]) -> list[dict[str, Any]]:
                 rows.extend(row for row in nested if isinstance(row, dict))
             else:
                 rows.append(item)
-        if rows:
-            break
+        cleaned = validated_split_rows(_clean_splits(rows), distance_meters)
+        if cleaned:
+            return cleaned
+    return []
 
+
+def _clean_splits(rows: list[dict[str, Any]]) -> list[dict[str, Any]]:
     cleaned = []
     for index, row in enumerate(rows, start=1):
         distance_meters = float(row.get("distance") or row.get("distanceMeters") or 0)
@@ -123,7 +139,7 @@ def _fit_power_fields(message) -> dict:
 
 def _fit_track_rows(
     archive_bytes: bytes, max_points: int = 1500,
-) -> tuple[list[dict[str, Any]], int, list[tuple[float, float]], dict[str, int], dict | None, dict[str, float]]:
+) -> tuple[list[dict[str, Any]], int, list[tuple[float, float]], dict[str, int], dict | None, dict[str, float], list[dict[str, Any]]]:
     """Decode GPS-like record samples from Garmin's zipped original FIT file."""
     with zipfile.ZipFile(BytesIO(archive_bytes)) as archive:
         fit_member = next(
@@ -131,7 +147,7 @@ def _fit_track_rows(
             None,
         )
         if fit_member is None:
-            return [], 0, [], {}, None, {}
+            return [], 0, [], {}, None, {}, []
         if fit_member.file_size > 50 * 1024 * 1024:
             raise ValueError("Garmin FIT file is unexpectedly large")
         fit_bytes = archive.read(fit_member)
@@ -233,7 +249,17 @@ def _fit_track_rows(
     if len(route) > max_route_points:
         last = len(route) - 1
         route = [route[round(index * last / (max_route_points - 1))] for index in range(max_route_points)]
-    return rows, total_count, route, heart_rate_seconds, power, dict(power_seconds)
+    laps = _clean_splits([
+        {
+            "distance": fields.get("total_distance"),
+            "duration": fields.get("total_timer_time") or fields.get("total_elapsed_time"),
+            "averageHR": fields.get("avg_heart_rate"),
+        }
+        for message in fit_file.get_messages("lap")
+        for fields in [message.get_values()]
+        if fields.get("total_distance")
+    ])
+    return rows, total_count, route, heart_rate_seconds, power, dict(power_seconds), laps
 
 
 def _records(payload: Any) -> list[dict[str, Any]]:
@@ -352,7 +378,7 @@ def get_running_activity_splits(activity_id: str, *, key: str, cache_path: Path,
         token.access_token, timeout=request_timeout
     ) as client:
         activity = client.get_activity(activity_id)
-    return _split_rows(activity)
+    return _split_rows(activity, _activity_detail_fields(activity, activity_id).get("distance_meters"))
 
 
 def _activity_detail_fields(activity: dict, activity_id: str) -> dict[str, Any]:
@@ -395,16 +421,19 @@ def get_running_activity_detail(activity_id: str, *, key: str, cache_path: Path)
     ) as client:
         activity = client.get_activity(activity_id)
         refreshed_activity = _activity_detail_fields(activity, activity_id)
-        splits = _split_rows(activity)
+        distance = refreshed_activity.get("distance_meters")
+        splits = _split_rows(activity, distance, laps_only=True)
         track_refresh_failed = False
         try:
             file_bytes = client.download_activity(activity_id)
-            points, sample_count, route, heart_rate_seconds, power, power_seconds = _fit_track_rows(file_bytes)
+            points, sample_count, route, heart_rate_seconds, power, power_seconds, laps = _fit_track_rows(file_bytes)
+            splits = splits or validated_split_rows(laps, distance)
             track_message = "" if points else "В исходном файле Garmin нет точек записи FIT."
         except Exception:
             track_refresh_failed = True
             points, sample_count, route, heart_rate_seconds, power, power_seconds = [], 0, [], {}, None, {}
             track_message = "Garmin не вернул исходный FIT-файл этой тренировки."
+        splits = splits or _split_rows(activity, distance)
 
     return {
         "description": refreshed_activity.get("description"),

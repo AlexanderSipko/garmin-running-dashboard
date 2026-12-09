@@ -16,7 +16,7 @@ from mcp.shared.memory import create_connected_server_and_client_session
 
 from activity_metrics import activity_pace, pace_label
 from dashboard_data import parse_date
-from garmin_api import get_running_activity_detail, get_running_activity_splits, get_wellness_series
+from garmin_api import get_running_activity_detail, get_running_activity_splits, get_wellness_series, validated_split_rows
 from readiness import recovery_indicators
 from activity_metrics import activity_kind
 from heart_rate_distribution import running_zone_times
@@ -134,7 +134,7 @@ class GarminCoachTools:
 
             saved = read_detail(activity_id)
             if saved is not None:
-                splits = saved.get("splits") or []
+                splits = validated_split_rows(saved.get("splits"), activity.get("distance_meters"))
                 source = "database"
             else:
                 key = garmin_key()
