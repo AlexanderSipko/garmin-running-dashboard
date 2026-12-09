@@ -36,12 +36,37 @@ function ComparisonItem({ label, km, change, markedDeload, title, className = ""
   );
 }
 
+function weeklyRunMetrics(days) {
+  const totals = days.reduce((sum, day) => ({
+    timedKm: sum.timedKm + day.timedKm,
+    timedSeconds: sum.timedSeconds + day.timedSeconds,
+    hrWeight: sum.hrWeight + day.hrWeight,
+    hrSeconds: sum.hrSeconds + day.hrSeconds,
+  }), { timedKm: 0, timedSeconds: 0, hrWeight: 0, hrSeconds: 0 });
+  return {
+    pace: averageRunningPace(totals),
+    heartRate: totals.hrWeight ? Math.round(totals.hrSeconds / totals.hrWeight) : null,
+  };
+}
+
+function WeekMetricTrend({ value, previous, lower, higher, metric }) {
+  if (value == null || previous == null) return null;
+  const delta = Math.round(value) - Math.round(previous);
+  const label = `${metric} ${delta > 0 ? higher : delta < 0 ? lower : "без изменений"} к прошлой неделе`;
+  return (
+    <span role="img" aria-label={label} title={label}
+      className={`text-[10px] leading-none ${delta > 0 ? "text-[#f3bc7f]" : delta < 0 ? "text-[#9fcfc2]" : "text-slate-400"}`}>
+      {delta > 0 ? "↑" : delta < 0 ? "↓" : "–"}
+    </span>
+  );
+}
+
 function WeekVolumeComparison({ comparison, previousDeload }) {
   const { previousKm, previousChange, typicalKm, typicalChange, weeks } = comparison;
   if (previousKm == null) return null;
 
   return (
-    <dl className="mt-1 grid grid-cols-3 gap-x-2 border-t border-white/10 pt-1 text-[11px] leading-tight @min-[535px]:grid-cols-[11rem_10rem_minmax(0,1fr)]">
+    <dl className="flex min-w-0 flex-wrap justify-end gap-x-4 gap-y-1 border-t border-white/10 pt-2 text-right text-[11px] leading-tight @min-[900px]:items-center @min-[900px]:border-t-0 @min-[900px]:pt-0 [&_dd]:justify-end">
       <ComparisonItem
         label={previousChange == null ? "Прошлая неделя" : "К прошлой"}
         km={previousKm} change={previousChange} markedDeload={previousDeload}
@@ -52,19 +77,6 @@ function WeekVolumeComparison({ comparison, previousDeload }) {
           label={typicalChange == null ? "Типичная неделя" : "К типичной"}
           km={typicalKm} change={typicalChange}
           title={`Медиана километража. Завершённых недель в расчёте: ${weeks}`}
-        />
-      )}
-      {previousDeload ? (
-        typicalKm > 0 ? (
-          <ComparisonItem label="Ориентир" km={typicalKm} className="col-start-3"
-            title="После разгрузки ориентир берётся по завершённым неделям" />
-        ) : (
-          <div className="col-start-3 text-[#adbbc0]"><dt>Ориентир</dt><dd>Мало данных</dd></div>
-        )
-      ) : previousKm > 0 && (
-        <ComparisonItem
-          label="Ориентир +10%" km={previousKm * 1.1} className="col-start-3"
-          title="Ориентир для сравнения объёма, 110% от прошлой недели"
         />
       )}
     </dl>
@@ -117,12 +129,7 @@ export default function MonthDayCalendar({
         {calendarWeeks.map((week) => {
           const weekRuns = week.days.map((day) => daySummaries.get(dayKey(day))).filter(Boolean);
           const weekKm = weekRuns.reduce((sum, item) => sum + item.runKm, 0);
-          const weekPace = averageRunningPace({
-            timedKm: weekRuns.reduce((sum, item) => sum + item.timedKm, 0),
-            timedSeconds: weekRuns.reduce((sum, item) => sum + item.timedSeconds, 0),
-          });
-          const weekHrWeight = weekRuns.reduce((sum, item) => sum + item.hrWeight, 0);
-          const weekHrSeconds = weekRuns.reduce((sum, item) => sum + item.hrSeconds, 0);
+          const { pace: weekPace, heartRate: weekHr } = weeklyRunMetrics(weekRuns);
           const weekStart = week.days[0];
           const nextMonday = new Date(weekStart.getFullYear(), weekStart.getMonth(), weekStart.getDate() + 7);
           const weekKey = localDateKey(weekStart);
@@ -136,24 +143,24 @@ export default function MonthDayCalendar({
           const previousDeload = Boolean(deloadWeeks[localDateKey(previousMonday)]);
           const comparableDays = week.days.filter((day) => !currentWeek || localDateKey(day) <= todayKey);
           const averagePower = averageRunningPower(comparableDays.map((day) => daySummaries.get(dayKey(day))));
-          const previousPower = averageRunningPower(comparableDays.map((day) => {
+          const previousDays = comparableDays.map((day) => {
             const previousDay = new Date(day.getFullYear(), day.getMonth(), day.getDate() - 7);
             return daySummaries.get(dayKey(previousDay));
-          }));
+          }).filter(Boolean);
+          const previousPower = averageRunningPower(previousDays);
+          const previousMetrics = weeklyRunMetrics(previousDays);
           let plannedKm = 0;
-          let recordedOnPlannedDaysKm = 0;
           for (const date of week.days) {
             const plan = planByDate.get(localDateKey(date));
             if (!plan?.distance_km || plan.kind === "strength") continue;
             plannedKm += plan.distance_km;
-            recordedOnPlannedDaysKm += daySummaries.get(dayKey(date))?.runKm ?? 0;
           }
           const deloadLabel = pendingWeek === weekKey
             ? "Сохраняю…" : markedDeload ? "Разгрузочная" : "Отметить разгрузку";
           const deloadAction = markedDeload ? "Снять отметку разгрузки" : "Отметить разгрузку";
 
           return <Fragment key={weekKey}>
-            <div id={`calendar-week-${weekKey}`} className="@container col-span-7 mt-1 scroll-mt-[calc(var(--app-safe-top,0px)+0.75rem)] min-w-0 rounded-md border border-white/10 bg-[#ffffff06] px-2.5 py-1.5 tabular-nums">
+            <div id={`calendar-week-${weekKey}`} className="relative @container col-span-7 mt-2.5 scroll-mt-[calc(var(--app-safe-top,0px)+0.75rem)] min-w-0 rounded-md border border-white/10 bg-[#ffffff06] px-2.5 py-1.5 tabular-nums before:pointer-events-none before:absolute before:inset-x-0 before:top-0 before:h-0.5 before:rounded-t-md before:bg-gradient-to-l before:from-[#ce9258]/60 before:to-transparent sm:mt-3">
               {showRunning && weekRuns.some((summary) => summary.runCount > 0) && (
                 <WeekRunningZones key={zonesRevision} weekStart={weekKey} averagePower={averagePower} previousPower={previousPower}
                   currentWeek={currentWeek} onActivityUpdated={onActivityUpdated} demoData={publicDemo ? demoWeekHeartRateZones(
@@ -161,47 +168,52 @@ export default function MonthDayCalendar({
                   weekRuns.reduce((sum, item) => sum + item.runSeconds, 0),
                 ) : null} />
               )}
-              <div className="flex min-h-8 items-center justify-between gap-2">
-                <div className="grid min-w-0 flex-1 grid-cols-[minmax(0,1fr)_minmax(0,1fr)_minmax(0,1.15fr)] items-baseline gap-1 text-xs font-semibold leading-tight text-[#e5ebee] @min-[535px]:flex-initial @min-[535px]:grid-cols-[9rem_7rem_7rem] @min-[535px]:text-sm">
-                  <span className="whitespace-nowrap">
-                    {distance.format(weekKm)} <small className="text-[10px] text-[color:var(--soft)]">км</small>
-                    {currentWeek && (
-                      <small className="block text-[10px] font-normal text-[color:var(--soft)] @min-[535px]:ml-1 @min-[535px]:inline">
-                        на сегодня
-                      </small>
+              <div className={comparison ? "grid gap-2 @min-[900px]:grid-cols-2 @min-[900px]:gap-3" : undefined}>
+                <div className="min-w-0">
+                  <div className="flex min-h-8 items-center justify-between gap-2">
+                    <div className="grid min-w-0 flex-1 grid-cols-[minmax(0,1fr)_minmax(0,1fr)_minmax(0,1.15fr)] items-baseline gap-1 text-xs font-semibold leading-tight text-[#e5ebee] @min-[535px]:text-sm">
+                      <span className="whitespace-nowrap">
+                        {distance.format(weekKm)} <small className="text-[10px] text-[color:var(--soft)]">км</small>
+                        {currentWeek && (
+                          <small className="block text-[10px] font-normal text-[color:var(--soft)] @min-[535px]:ml-1 @min-[535px]:inline">
+                            на сегодня
+                          </small>
+                        )}
+                      </span>
+                      <span className="inline-flex items-center gap-1 whitespace-nowrap">
+                        <Gauge size={12} className="shrink-0 text-[color:var(--soft)]" aria-label="Темп" />
+                        {weekPace != null ? <span>{fmtPace(weekPace)}<small className="text-[10px] text-[color:var(--soft)]">/км</small></span> : "—"}
+                        <WeekMetricTrend value={weekPace} previous={previousMetrics.pace} metric="Темп" higher="медленнее" lower="быстрее" />
+                      </span>
+                      <span className="inline-flex items-center gap-1 whitespace-nowrap">
+                        <HeartPulse size={12} className="shrink-0 text-[color:var(--soft)]" aria-label="Пульс" />
+                        {weekHr != null ? (
+                          <span>{weekHr} <small className="text-[10px] text-[color:var(--soft)]">уд/мин</small></span>
+                        ) : "—"}
+                        <WeekMetricTrend value={weekHr} previous={previousMetrics.heartRate} metric="Пульс" higher="выше" lower="ниже" />
+                      </span>
+                    </div>
+                    {onMarkDeload && weekStart <= today && (
+                      <button type="button" aria-pressed={markedDeload} disabled={Boolean(pendingWeek) || syncBusy}
+                        aria-label="Разгрузочная неделя" aria-busy={pendingWeek === weekKey} title={deloadAction}
+                        onClick={() => toggleDeload(weekKey, !markedDeload)}
+                        className={`inline-flex size-9 shrink-0 items-center justify-center gap-1.5 rounded-md border text-[11px] font-semibold disabled:opacity-50 @min-[535px]:h-7 @min-[535px]:w-auto @min-[535px]:px-2 ${markedDeload
+                          ? "border-[#5b887c] bg-[#25413b] text-[#b5e6d8]"
+                          : "border-[#45565d] text-[#bfcbcf] hover:bg-white/5"}`}>
+                        <Flag size={14} fill={markedDeload ? "currentColor" : "none"} fillOpacity={0.28} aria-hidden="true" />
+                        <span className="hidden @min-[535px]:inline">{deloadLabel}</span>
+                      </button>
                     )}
-                  </span>
-                  <span className="inline-flex items-center gap-1 whitespace-nowrap">
-                    <Gauge size={12} className="shrink-0 text-[color:var(--soft)]" aria-label="Темп" />
-                    {weekPace != null ? <span>{fmtPace(weekPace)}<small className="text-[10px] text-[color:var(--soft)]">/км</small></span> : "—"}
-                  </span>
-                  <span className="inline-flex items-center gap-1 whitespace-nowrap">
-                    <HeartPulse size={12} className="shrink-0 text-[color:var(--soft)]" aria-label="Пульс" />
-                    {weekHrWeight ? (
-                      <span>{Math.round(weekHrSeconds / weekHrWeight)} <small className="text-[10px] text-[color:var(--soft)]">уд/мин</small></span>
-                    ) : "—"}
-                  </span>
+                  </div>
+                  {showRunning && plannedKm > 0 && (
+                    <span className="mt-1.5 flex w-fit flex-wrap items-center gap-x-1 gap-y-0.5 text-[11px] font-semibold text-[#b6c5ff]">
+                      <CalendarDays size={12} className="shrink-0" aria-hidden="true" />
+                      <span>План недели {distance.format(plannedKm)} км</span>
+                    </span>
+                  )}
                 </div>
-                {onMarkDeload && weekStart <= today && (
-                  <button type="button" aria-pressed={markedDeload} disabled={Boolean(pendingWeek) || syncBusy}
-                    aria-label="Разгрузочная неделя" aria-busy={pendingWeek === weekKey} title={deloadAction}
-                    onClick={() => toggleDeload(weekKey, !markedDeload)}
-                    className={`inline-flex size-9 shrink-0 items-center justify-center gap-1.5 rounded-md border text-[11px] font-semibold disabled:opacity-50 @min-[535px]:h-7 @min-[535px]:w-auto @min-[535px]:px-2 ${markedDeload
-                      ? "border-[#5b887c] bg-[#25413b] text-[#b5e6d8]"
-                      : "border-[#45565d] text-[#bfcbcf] hover:bg-white/5"}`}>
-                    <Flag size={14} fill={markedDeload ? "currentColor" : "none"} fillOpacity={0.28} aria-hidden="true" />
-                    <span className="hidden @min-[535px]:inline">{deloadLabel}</span>
-                  </button>
-                )}
+                {comparison && <WeekVolumeComparison comparison={comparison} previousDeload={previousDeload} />}
               </div>
-              {comparison && <WeekVolumeComparison comparison={comparison} previousDeload={previousDeload} />}
-              {showRunning && plannedKm > 0 && (
-                <span className="mt-1.5 flex w-fit items-center gap-1 text-[11px] font-semibold text-[#b6c5ff]"
-                  title="Факт Garmin за запланированные беговые дни этой календарной недели">
-                  <CalendarDays size={12} aria-hidden="true" />
-                  План {distance.format(plannedKm)} км · факт {distance.format(recordedOnPlannedDaysKm)} км
-                </span>
-              )}
               {labelError?.weekKey === weekKey && <p role="alert" className="text-xs text-rose-300">{labelError.message}</p>}
             </div>
             {week.days.map((date, weekday) => {
