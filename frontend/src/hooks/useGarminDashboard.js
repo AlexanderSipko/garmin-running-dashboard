@@ -14,8 +14,8 @@ function replacePlannedSessions(dashboard, week) {
           ? { ...session, revision: week.revision ?? 0 }
           : { ...session, current_plan: false }),
       ...week.sessions
-        .map(({ date, kind, distance_km, instruction }) => ({
-          date, kind, distance_km, instruction, plan_id: week.id, revision: week.revision ?? 0, current_plan: true,
+        .map(({ date, kind, distance_km, distance_min_km, instruction }) => ({
+          date, kind, distance_km, distance_min_km, instruction, plan_id: week.id, revision: week.revision ?? 0, current_plan: true,
         })),
     ],
   };

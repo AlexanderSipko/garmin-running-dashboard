@@ -411,6 +411,7 @@ class WeekRestRequest(WeekEditRequest):
 
 class WeekDistanceRequest(WeekEditRequest):
     session_date: date
+    distance_min_km: float | None = Field(default=None, ge=0.1, allow_inf_nan=False)
     distance_km: float = Field(ge=0.1, allow_inf_nan=False)
     kind: str | None = Field(default=None, max_length=20)
     instruction: str | None = Field(default=None, max_length=500)
@@ -421,6 +422,7 @@ class CalendarSessionRequest(WeekPlanRequest):
     expected_week_revision: int | None = Field(default=None, ge=0)
     session_date: date
     kind: str = Field(max_length=20)
+    distance_min_km: float | None = Field(default=None, ge=0.1, allow_inf_nan=False)
     distance_km: float = Field(ge=0.1, allow_inf_nan=False)
     instruction: str = Field(max_length=500)
     revision: int | None = Field(default=None, ge=0)
@@ -443,7 +445,7 @@ def training_week_state(store: dict[str, Any], day: date) -> dict[str, Any]:
         first, last = progress["sessions"][0]["date"], progress["sessions"][-1]["date"]
         reviews = [item for item in store.get("workout_reviews", {}).values() if first <= item["date"] <= last]
         recap = {
-            "from": first, "to": last, "planned": progress["planned_km"], "actual": progress["actual_run_km"],
+            "from": first, "to": last, "planned": progress["planned_km"], "planned_min": progress["planned_min_km"], "actual": progress["actual_run_km"],
             "matched": progress["matched_sessions"], "sessions": progress["planned_sessions"],
             "hard": sum(item["effort"] == "hard" for item in reviews), "reviews": len(reviews),
         }
@@ -452,7 +454,7 @@ def training_week_state(store: dict[str, Any], day: date) -> dict[str, Any]:
         cutoff = (day - timedelta(days=4)).isoformat()
         calendar = {session["date"]: session for session in calendar_planned_sessions(store)}
         progress.update(
-            calendar_week=calendar_week_totals(calendar.values(), activities, day),
+            calendar_week=calendar_week_totals(calendar.values(), activities, day, forecast=True),
             start_date=sessions[0]["date"],
             end_date=sessions[-1]["date"],
             sessions=[session for session in sessions if session["date"] >= cutoff],
@@ -599,7 +601,7 @@ def rest_training_week_session(request: WeekRestRequest) -> dict[str, Any]:
 def change_training_week_distance(request: WeekDistanceRequest) -> dict[str, Any]:
     return edit_training_week(request, lambda plan, activities: change_week_distance(
         plan, activities, request.day, request.session_date, request.distance_km,
-        kind=request.kind, instruction=request.instruction,
+        kind=request.kind, instruction=request.instruction, distance_min_km=request.distance_min_km,
     ))
 
 
@@ -616,7 +618,7 @@ def save_training_calendar_session(request: CalendarSessionRequest) -> dict[str,
         try:
             in_week = save_calendar_session(
                 store, request.day, request.session_date, request.kind,
-                request.distance_km, request.instruction, request.revision,
+                request.distance_km, request.instruction, request.revision, distance_min_km=request.distance_min_km,
             )
         except ValueError as error:
             raise HTTPException(409, str(error)) from None

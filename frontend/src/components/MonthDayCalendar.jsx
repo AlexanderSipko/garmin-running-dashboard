@@ -1,3 +1,4 @@
+import { planDistance } from "../lib/planDistance";
 import { demoWeekHeartRateZones } from "../data/demoDashboard";
 import WeekRunningZones from "./WeekHeartRateZones";
 import DayWeather, { weatherLabel } from "./DayWeather";
@@ -150,10 +151,12 @@ export default function MonthDayCalendar({
           const previousPower = averageRunningPower(previousDays);
           const previousMetrics = weeklyRunMetrics(previousDays);
           let plannedKm = 0;
+          let plannedMinKm = 0;
           for (const date of week.days) {
             const plan = planByDate.get(localDateKey(date));
             if (!plan?.distance_km || plan.kind === "strength") continue;
             plannedKm += plan.distance_km;
+            plannedMinKm += plan.distance_min_km ?? plan.distance_km;
           }
           const deloadLabel = pendingWeek === weekKey
             ? "Сохраняю…" : markedDeload ? "Разгрузочная" : "Отметить разгрузку";
@@ -208,7 +211,7 @@ export default function MonthDayCalendar({
                   {showRunning && plannedKm > 0 && (
                     <span className="mt-1.5 flex w-fit flex-wrap items-center gap-x-1 gap-y-0.5 text-[11px] font-semibold text-[#b6c5ff]">
                       <CalendarDays size={12} className="shrink-0" aria-hidden="true" />
-                      <span>План недели {distance.format(plannedKm)} км</span>
+                      <span>План недели {planDistance(plannedKm, plannedMinKm)} км</span>
                     </span>
                   )}
                 </div>
@@ -234,7 +237,7 @@ export default function MonthDayCalendar({
               const plannedRun = showRunning && plan && plan.kind !== "strength" && plan.kind !== "rest";
               const plannedStrength = showStrength && plan?.kind === "strength";
               const planLabel = plannedRun
-                ? `План: ${plan.distance_km ? `${distance.format(plan.distance_km)} км` : plan.kind === "race" ? "забег" : "бег"}`
+                ? `План: ${plan.distance_km ? `${planDistance(plan.distance_km, plan.distance_min_km)} км` : plan.kind === "race" ? "забег" : "бег"}`
                 : plannedStrength ? "План: силовая тренировка" : "";
               const showPlan = (plannedRun && !hasRun) || (plannedStrength && !hasStrength);
               const daySelected = selection.type === "day" && selection.year === year && selection.month === month && selection.day === day;
@@ -264,9 +267,9 @@ export default function MonthDayCalendar({
                     </span>
                   )}
                   {showPlan && (
-                    <span aria-hidden="true" className="max-w-full whitespace-nowrap rounded-md bg-[#303f5a] px-1 py-0.5 text-[10px] font-semibold leading-tight text-[#c2ceff] normal-case sm:px-1.5 sm:text-xs">
+                    <span aria-hidden="true" className="max-w-full break-words rounded-md bg-[#303f5a] px-1 py-0.5 text-[10px] font-semibold leading-tight text-[#c2ceff] normal-case sm:px-1.5 sm:text-xs">
                       {plan.distance_km ? (
-                        <>{distance.format(plan.distance_km)}<span className="max-[420px]:hidden"> км</span></>
+                        <>{planDistance(plan.distance_km, plan.distance_min_km).replace("–", "–\u200b")}<span className="max-[420px]:hidden"> км</span></>
                       ) : <CalendarDays size={12} />}
                     </span>
                   )}

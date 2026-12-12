@@ -123,6 +123,8 @@ def confirmed_plan_reply(plan: dict | None, activities: list[dict], today: date)
         label = SESSION_LABELS.get(next_session["kind"], "занятие")
         distance = next_session.get("distance_km")
         km = f", {distance:g} км".replace(".", ",") if distance else ""
+        if next_session.get("distance_min_km"):
+            km = f", {next_session['distance_min_km']:g}–{distance:g} км".replace(".", ",")
         lines.append(f"Ближайшее занятие: {WEEKDAYS[day.weekday()]} {day:%d.%m}, {label}{km}.")
         if next_session.get("instruction"):
             lines.append(next_session["instruction"])

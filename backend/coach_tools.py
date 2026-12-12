@@ -271,8 +271,9 @@ class GarminCoachTools:
         @self.server.tool()
         def propose_running_session(
             day: date, kind: Literal["easy", "recovery", "long", "tempo", "intervals", "quality"], distance_km: float, instruction: str,
+            distance_min_km: float | None = None,
         ) -> dict:
-            """Preview one future run or change to the app calendar. Save requires user confirmation in the app."""
+            """Preview a run. For easy, recovery and long runs prefer distance_min_km to distance_km (maximum). For exact distances omit distance_min_km. Save requires user confirmation in the app."""
             today = date.today()
             if not today <= day <= today + timedelta(days=30):
                 return {"error": "Выбери дату в пределах следующих 30 дней."}
@@ -280,17 +281,19 @@ class GarminCoachTools:
             active = store.get("training_week_active")
             session = next((row for row in (active or {}).get("sessions", []) if row["date"] == key), None)
             proposal = {"session_date": key, "kind": kind, "distance_km": distance_km, "instruction": instruction.strip()}
+            if distance_min_km is not None:
+                proposal["distance_min_km"] = distance_min_km
             try:
                 if active and session and session["kind"] != "rest":
                     change_week_distance(active, store.get("activities", []), today, day, distance_km,
-                                         kind=kind, instruction=instruction)
+                                         kind=kind, instruction=instruction, distance_min_km=distance_min_km)
                     proposal.update(plan_id=active["id"], revision=active.get("revision", 0))
                 else:
                     current = store.get("calendar_training_sessions", {}).get(key)
                     revision = current["revision"] if current else None
                     mock = {field: deepcopy(store[field]) for field in ("training_week_active", "calendar_training_sessions") if field in store}
                     mock["activities"] = store.get("activities", [])
-                    save_calendar_session(mock, today, day, kind, distance_km, instruction, revision)
+                    save_calendar_session(mock, today, day, kind, distance_km, instruction, revision, distance_min_km=distance_min_km)
                     proposal["revision"] = revision
                     if active and session:
                         proposal["expected_week_id"] = active["id"]

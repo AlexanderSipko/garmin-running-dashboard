@@ -1,3 +1,4 @@
+import { planDistance } from "../lib/planDistance";
 import { ArrowDown, ArrowUp, Minus, Bike, Dumbbell, Footprints, Gauge, HeartPulse } from "lucide-react";
 import {
   Area,
@@ -42,7 +43,7 @@ function CombinedTooltip({ active, label, payload, showRunning, showStrength, sh
           {metric.label}: {formatMetric(metric.key, point[metric.key])}
         </span>
       ))}
-      {showRunning && point.plannedRunKm > 0 && <div className="text-[#f6c68d]">Бег по плану: {formatMetric("runKm", point.plannedRunKm)}</div>}
+      {showRunning && point.plannedRunKm > 0 && <div className="text-[#f6c68d]">Бег по плану: {planDistance(point.plannedRunKm, point.plannedRunMinKm)} км</div>}
       {showStrength && point.plannedStrength && <div className="text-[#a7b5ff]">Силовая по плану</div>}
       {showCycling && point.cyclingKm != null && <div className="text-[#8de0cc]">Велосипед: {point.cyclingKm.toFixed(1)} км</div>}
       {showStrength && point.strengthCount != null && (
@@ -144,6 +145,7 @@ function PeriodTrends({ data, periodLabel, showRunning, showStrength, showCyclin
     const plan = planByDate.get(point.date);
     return {
       ...point,
+      plannedRunMinKm: plan?.distance_min_km,
       plannedRunKm: plan && plan.kind !== "rest" && plan.kind !== "strength" && plan.distance_km > 0 ? plan.distance_km : null,
       plannedStrength: plan?.kind === "strength" ? 1 : null,
     };

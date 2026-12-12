@@ -1,9 +1,9 @@
+import { planDistance } from "../lib/planDistance";
 import { useState } from "react";
 import { CalendarDays, Moon, Pencil, Plus, X } from "lucide-react";
 import { localDateKey } from "../lib/wellnessDates";
 import PlannedSessionEditor, { isPlannedRun, requestWeek, sessionLabels } from "./PlannedSessionEditor";
 
-const distance = new Intl.NumberFormat("ru-RU", { maximumFractionDigits: 1 });
 
 export default function DayTrainingPlan({ date, session, hasActivities, canTrim, onPlanChanged }) {
   const today = localDateKey(new Date());
@@ -73,7 +73,7 @@ export default function DayTrainingPlan({ date, session, hasActivities, canTrim,
       </header>
       {session && <p className="mt-1 flex flex-wrap items-baseline gap-x-3 text-sm font-semibold">
         <span>{sessionLabels[session.kind]}</span>
-        {session.distance_km != null && <span className="text-[#c2cfff]">{distance.format(session.distance_km)} км</span>}
+        {session.distance_km != null && <span className="text-[#c2cfff]">{planDistance(session.distance_km, session.distance_min_km)} км</span>}
       </p>}
       {session?.instruction && <p className="mt-1 whitespace-pre-wrap break-words text-sm leading-relaxed text-slate-300">{session.instruction}</p>}
       {editable && editing && (

@@ -1,3 +1,4 @@
+import { planDistance } from "../lib/planDistance";
 import { useEffect, useRef, useState } from "react";
 import { CalendarDays, CalendarSync, LoaderCircle, Moon, Pencil, X } from "lucide-react";
 import { localDateKey } from "../lib/wellnessDates";
@@ -137,6 +138,19 @@ function WeekMoveForm({ plan, proposal, disabled, onMove, onCancel }) {
         <button type="button" className={button} disabled={disabled} onClick={onCancel}>Отмена</button>
       </div>
     </form>
+  );
+}
+
+function WeekForecast({ week }) {
+  if (week.forecast_km == null) return null;
+  const above = week.forecast_km > week.full_week_planned_km;
+  const within = !above && week.forecast_min_km >= week.full_week_planned_min_km;
+  const color = above ? "text-[#f3bc7f]" : within ? "text-[#b5e6d8]" : "text-slate-300";
+  return (
+    <p className="flex flex-wrap gap-x-3 gap-y-1">
+      <span>Осталось по плану · {planDistance(week.remaining_km, week.remaining_min_km)} км</span>
+      <b className={color}>Прогноз недели · {planDistance(week.forecast_km, week.forecast_min_km)} км</b>
+    </p>
   );
 }
 
@@ -283,16 +297,17 @@ export default function TrainingWeekPanel({
       {plan && <>
         {(draft || week) && (
           <div className="grid gap-1.5 rounded-lg bg-[#202e35] px-2.5 py-2 text-xs text-slate-300">
-            {draft ? <p>Черновик · {distanceFormat.format(plan.planned_km)} км запланировано</p> : <>
+            {draft ? <p>Черновик · {planDistance(plan.planned_km, plan.planned_min_km)} км запланировано</p> : <>
               <p>
                 <b>К сегодня · {formatPlanRange(week.start_date, week.through_date)}</b>
                 {" · факт "}<b className="text-[#f3bc7f]">{distanceFormat.format(week.actual_run_km)} км</b>
-                {" · по плану "}<b className="text-[#c2cfff]">{distanceFormat.format(week.planned_km)} км</b>
+                {" · по плану "}<b className="text-[#c2cfff]">{planDistance(week.planned_km, week.planned_min_km)} км</b>
               </p>
               {week.end_date && <p>
                 <b>На всю неделю · {formatPlanRange(week.start_date, week.end_date)}</b>
-                {" · план "}<b className="text-[#c2cfff]">{distanceFormat.format(week.full_week_planned_km)} км</b>
+                {" · план "}<b className="text-[#c2cfff]">{planDistance(week.full_week_planned_km, week.full_week_planned_min_km)} км</b>
               </p>}
+              <WeekForecast week={week} />
             </>}
           </div>
         )}
@@ -315,7 +330,7 @@ export default function TrainingWeekPanel({
             ));
             const editable = canRest && isPlannedRun(session);
             const editing = editable && !showMove && editingDate === session.date;
-            const distanceLabel = session.distance_km == null ? "" : `${distanceFormat.format(session.distance_km)} км`;
+            const distanceLabel = session.distance_km == null ? "" : `${planDistance(session.distance_km, session.distance_min_km)} км`;
             return (
               <li key={session.date} className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-2 gap-y-0.5 px-2.5 py-1.5 text-xs">
                 <span className="flex flex-wrap items-baseline gap-x-2 font-semibold">
@@ -390,7 +405,7 @@ export default function TrainingWeekPanel({
       {state?.recap && (
         <section className="grid gap-1 rounded-lg border border-[#405952] bg-[#20312e] p-3 text-sm">
           <h4 className="font-bold">Итог недели · {formatDay(state.recap.from)} — {formatDay(state.recap.to)}</h4>
-          <p>По плану {distanceFormat.format(state.recap.planned)} км · по Garmin {distanceFormat.format(state.recap.actual)} км.</p>
+          <p>По плану {planDistance(state.recap.planned, state.recap.planned_min)} км · по Garmin {distanceFormat.format(state.recap.actual)} км.</p>
           <p>Записано занятий нужного типа в запланированные дни: {state.recap.matched} из {state.recap.sessions}.</p>
           {state.recap.reviews > 0 && <p>Отзывов: {state.recap.reviews} · тяжёлых по ощущениям: {state.recap.hard}.</p>}
           {!draft && state.recap.hard > 0 && <button type="button" className={`${button} w-fit`}

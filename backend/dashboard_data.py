@@ -122,7 +122,7 @@ def calendar_planned_sessions(store: dict[str, Any]) -> list[dict]:
     confirmed_weeks = [*store.get("training_week_history", []), active_week]
     planned_sessions = [
         {
-            **{key: session.get(key) for key in ("date", "kind", "distance_km", "instruction")},
+            **{key: session.get(key) for key in ("date", "kind", "distance_km", "distance_min_km", "instruction")},
             "plan_id": plan["id"], "revision": plan.get("revision", 0),
             "current_plan": plan is active_week,
         }

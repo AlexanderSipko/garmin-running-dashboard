@@ -25,32 +25,49 @@ export async function requestWeek(path, options) {
 export default function PlannedSessionEditor({ session, disabled, onSave, onCancel }) {
   const [kind, setKind] = useState(session.kind);
   const [distance, setDistance] = useState(String(session.distance_km ?? "").replace(".", ","));
+  const [range, setRange] = useState(session.distance_min_km != null);
+  const [minimum, setMinimum] = useState(String(session.distance_min_km ?? "").replace(".", ","));
   const [description, setDescription] = useState(session.instruction ?? "");
-  const input = distance.trim().replace(",", ".");
-  const km = Number(input);
-  const valid = /^\d+(?:\.\d)?$/.test(input) && Number.isFinite(km) && km >= 0.1;
+  function parseKm(value) {
+    const input = value.trim().replace(",", ".");
+    return /^\d+(?:\.\d)?$/.test(input) ? Number(input) : NaN;
+  }
+  const km = parseKm(distance);
+  const minKm = parseKm(minimum);
+  const valid = Number.isFinite(km) && km >= 0.1 && (!range || (minKm >= 0.1 && minKm < km));
   const kinds = session.kind === "race" ? ["race"] : [...runKinds].filter((value) => value !== "race");
 
   function submit(event) {
     event.preventDefault();
-    if (valid && !disabled) onSave({ session_date: session.date, kind, distance_km: km, instruction: description });
+    if (valid && !disabled) onSave({ session_date: session.date, kind, distance_km: km, distance_min_km: range ? minKm : null, instruction: description });
   }
 
   return (
     <form onSubmit={submit} className="col-span-2 mt-1 rounded-lg bg-[#263542] p-2.5">
       <fieldset disabled={disabled} className="grid gap-2">
-        <div className="grid grid-cols-[minmax(0,1fr)_5.5rem] gap-2">
-          <label className="grid gap-1 text-xs font-medium text-slate-200">
+        <div className="grid grid-cols-2 gap-2">
+          <label className="col-span-2 grid gap-1 text-xs font-medium text-slate-200">
             Тип тренировки
             <select autoFocus className={field} value={kind} onChange={(event) => setKind(event.target.value)}>
               {kinds.map((value) => <option key={value} value={value}>{sessionLabels[value]}</option>)}
             </select>
           </label>
-          <label className="grid gap-1 text-xs font-medium text-slate-200">
-            Дистанция, км
+          <label className="col-span-2 flex items-center gap-2 text-sm">
+            <input type="checkbox" checked={range} onChange={(event) => setRange(event.target.checked)} />
+            Диапазон дистанции
+          </label>
+          {range && <label className="grid min-w-0 gap-1 text-xs text-slate-200">
+            От, км
+            <input className={field} inputMode="decimal" value={minimum} onChange={(event) => setMinimum(event.target.value)} />
+          </label>}
+          <label className="grid min-w-0 gap-1 text-xs text-slate-200">
+            {range ? "До, км" : "Дистанция, км"}
             <input className={field} inputMode="decimal" value={distance} onChange={(event) => setDistance(event.target.value)} />
           </label>
         </div>
+        {range && <p className="text-xs text-slate-300" aria-live="polite">
+          {valid ? "Нижняя граница уже считается выполнением." : "Укажи от и до с точностью до 0,1 км. Максимум должен быть больше минимума."}
+        </p>}
         <label className="grid gap-1 text-xs font-medium text-slate-200">
           Описание работы
           <textarea className={`${field} resize-y`} rows={3} maxLength={500} value={description}
