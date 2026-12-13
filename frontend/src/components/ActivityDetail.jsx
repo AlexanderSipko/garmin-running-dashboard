@@ -161,7 +161,7 @@ function ActivitySummary({ activity, detailCache, onActivityUpdated }) {
       {detail && !detail.saved && !detailLoading && (
         <p className="mt-3 text-xs text-[color:var(--muted)]">Детали ещё не сохранены. Нажми «Обновить детали», чтобы загрузить их из Garmin.</p>
       )}
-      {detail?.saved && <ActivityTrackCharts points={detail.points} />}
+      {detail?.saved && <ActivityTrackCharts points={detail.points} running={getActivityCategory(activity) === "running"} />}
       {detail?.trackMessage && <p className="splits-unavailable mt-[11px] mx-0 mb-0 text-[color:var(--muted)] text-[11px]">{detail.trackMessage}</p>}
       {splits.length > 0 && <SplitList splits={splits} />}
       {isRun && detail?.saved && !splits.length && detail.trackAvailable && (

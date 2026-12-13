@@ -1,0 +1,11 @@
+@media (prefers-reduced-motion: no-preference) {
+  .pace-candle {
+    transform-box: fill-box;
+    transform-origin: center;
+    animation: pace-open 260ms ease-out backwards;
+  }
+  @keyframes pace-open {
+    from { opacity: 0; transform: scaleY(.1); }
+    to { opacity: 1; transform: scaleY(1); }
+  }
+}

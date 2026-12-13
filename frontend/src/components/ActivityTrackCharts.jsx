@@ -1,3 +1,6 @@
+import { useState } from "react";
+import { paceCandles } from "../lib/paceCandles";
+import PaceCandles from "./PaceCandles";
 import {
   CartesianGrid,
   ComposedChart,
@@ -28,17 +31,31 @@ function TrackTooltip({ active, payload }) {
   );
 }
 
-function TrackChart({ points, hasPace, hasPulse, hasPower }) {
+function TrackChart({ points, hasPace, hasPulse, hasPower, candles }) {
+  const [showCandles, setShowCandles] = useState(false);
+  const candleMode = showCandles && candles.length > 0;
   return (
     <article className="activity-track-card min-w-0 py-[10px] px-[10px] pb-[7px] border border-[color:var(--border)] rounded-[11px] [background:color-mix(in_srgb,_var(--panel)_75%,_var(--bg))] [&_>_header]:flex [&_>_header]:items-center [&_>_header]:justify-between [&_>_header]:gap-2 [&_>_header]:text-[color:var(--soft)] [&_>_header]:text-[14px] [&_>_header_b]:text-[color:var(--text)] [&_>_header_b]:text-[14px] [&_>_small]:block [&_>_small]:text-right [&_>_small]:text-[color:var(--muted)] [&_>_small]:text-[11px]">
       <header className="flex-wrap">
         <span>По дистанции</span>
-        <div className="flex flex-wrap gap-x-3 text-xs">
+        {candles.length > 0 && (
+          <div className="flex rounded-lg bg-black/20 p-0.5 text-xs" role="group" aria-label="Вид графика">
+            {["Линии", "Свечи темпа"].map((label, i) => (
+              <button key={label} type="button" aria-pressed={candleMode === Boolean(i)}
+                onClick={() => setShowCandles(Boolean(i))}
+                className="min-h-9 rounded-md px-3 aria-pressed:bg-[#44372b] aria-pressed:text-[#ffc988]">
+                {label}
+              </button>
+            ))}
+          </div>
+        )}
+        {!candleMode && <div className="flex flex-wrap gap-x-3 text-xs">
           {hasPace && <span className="text-[#a7b8ff]">Темп</span>}
           {hasPulse && <span className="text-[#f49aa4]">Пульс</span>}
           {hasPower && <span className="text-[#ffc988]">Мощность, Вт</span>}
-        </div>
+        </div>}
       </header>
+      {candleMode ? <PaceCandles rows={candles} /> : (
       <div className="activity-track-plot w-full h-[250px] mt-[8px] max-[600px]:h-[220px]">
         <ResponsiveContainer width="100%" height="100%">
           <ComposedChart data={points} margin={{ top: 12, right: 12, bottom: 0, left: 12 }}>
@@ -67,12 +84,13 @@ function TrackChart({ points, hasPace, hasPulse, hasPower }) {
           </ComposedChart>
         </ResponsiveContainer>
       </div>
+      )}
       <small>Дистанция, км</small>
     </article>
   );
 }
 
-function ActivityTrackCharts({ points }) {
+function ActivityTrackCharts({ points, running }) {
   const normalizedPoints = normalizeTrackPoints(points);
   const hasPace = normalizedPoints.some((point) => point.pace_seconds_per_km != null);
   const hasPulse = normalizedPoints.some((point) => point.heart_rate_bpm != null);
@@ -83,7 +101,7 @@ function ActivityTrackCharts({ points }) {
     <section className="activity-track-charts min-w-0 mt-4 [&_>_h5]:mt-0 mx-0 mb-[9px] [&_>_h5]:text-[color:var(--text)] [&_>_h5]:text-[12px]" aria-label="Графики тренировки по дистанции">
       <h5>Детали по дистанции</h5>
       <div className="grid min-w-0 grid-cols-1 gap-3">
-        <TrackChart points={normalizedPoints} hasPace={hasPace} hasPulse={hasPulse} hasPower={hasPower} />
+        <TrackChart candles={running ? paceCandles(normalizedPoints) : []} points={normalizedPoints} hasPace={hasPace} hasPulse={hasPulse} hasPower={hasPower} />
       </div>
     </section>
   );
